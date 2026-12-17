@@ -8,10 +8,19 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<DbConnectionFactory>();
 builder.Services.AddScoped<GameRepository>();
-builder.Services.AddScoped<IStatsService, SqlStatsService>();
-// Step 2 replaces this with a Kafka producer.
-builder.Services.AddSingleton<IGameEventPublisher, LoggingGameEventPublisher>();
 builder.Services.AddProblemDetails();
+
+// Events: written to the outbox with each change, relayed to Kafka in the background.
+builder.Services.Configure<KafkaOptions>(builder.Configuration.GetSection(KafkaOptions.Section));
+builder.Services.AddHostedService<OutboxRelay>();
+
+// Stats come from the stats service.
+var statsUrl = builder.Configuration["StatsService:BaseUrl"] ?? "http://localhost:8081/";
+builder.Services.AddHttpClient<StatsClient>(c =>
+{
+    c.BaseAddress = new Uri(statsUrl.EndsWith('/') ? statsUrl : statsUrl + "/");
+    c.Timeout = TimeSpan.FromSeconds(5);
+});
 
 var app = builder.Build();
 
@@ -35,7 +44,19 @@ app.MapGet("/readyz", async (DbConnectionFactory db, CancellationToken ct) =>
 });
 
 app.MapGameEndpoints();
-app.MapGet("/api/stats", (IStatsService stats, CancellationToken ct) => stats.GetAsync(ct));
+app.MapGet("/api/stats", async (StatsClient stats, ILogger<StatsClient> logger, CancellationToken ct) =>
+{
+    try
+    {
+        return Results.Ok(await stats.GetAsync(ct));
+    }
+    catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+    {
+        logger.LogWarning(ex, "Stats service unavailable");
+        return Results.Problem("The stats service is unavailable right now.",
+            statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+});
 
 app.Run();
 

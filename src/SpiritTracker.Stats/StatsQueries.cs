@@ -1,24 +1,10 @@
 using Dapper;
-using SpiritTracker.Api.Data;
+using SpiritTracker.Contracts;
 
-namespace SpiritTracker.Api.Stats;
+namespace SpiritTracker.Stats;
 
-public sealed record StatsSummary(int TotalGames, int Victories, double WinRate, double? AverageScore,
-    int SpiritsPlayed, DateOnly? LastPlayed);
-public sealed record SpiritStat(int SpiritId, string Spirit, int Games, int Victories, double WinRate, double? AverageScore);
-public sealed record AdversaryStat(string Adversary, int? Level, int Games, int Victories, double WinRate);
-public sealed record PlayerCountStat(int PlayerCount, int Games, int Victories, double WinRate);
-public sealed record StatsResponse(StatsSummary Summary, IReadOnlyList<SpiritStat> BySpirit,
-    IReadOnlyList<AdversaryStat> ByAdversary, IReadOnlyList<PlayerCountStat> ByPlayerCount);
-
-/// <summary>Computes stats on read. In step 2 this moves to a separate stats
-/// service fed by Kafka events; the API will then call that service.</summary>
-public interface IStatsService
-{
-    Task<StatsResponse> GetAsync(CancellationToken ct);
-}
-
-public sealed class SqlStatsService(DbConnectionFactory db) : IStatsService
+/// <summary>Stats computed from the service's own copy of the games, built from Kafka events.</summary>
+public sealed class StatsQueries(StatsDb db)
 {
     public async Task<StatsResponse> GetAsync(CancellationToken ct)
     {
@@ -28,21 +14,21 @@ public sealed class SqlStatsService(DbConnectionFactory db) : IStatsService
                    COALESCE(SUM(outcome = 'Victory'), 0) AS Victories,
                    AVG(score) AS AverageScore,
                    MAX(played_on) AS LastPlayed,
-                   (SELECT COUNT(DISTINCT spirit_id) FROM game_spirits) AS SpiritsPlayed
+                   (SELECT COUNT(DISTINCT spirit_id) FROM game_spirits) AS SpiritsPlayed,
+                   (SELECT last_event_at FROM projection_state WHERE id = 1) AS LastEventAt
               FROM games;
 
-            SELECT s.id AS SpiritId, s.name AS Spirit, COUNT(*) AS Games,
+            SELECT gs.spirit_id AS SpiritId, MAX(gs.spirit_name) AS Spirit, COUNT(*) AS Games,
                    SUM(g.outcome = 'Victory') AS Victories, AVG(g.score) AS AverageScore
               FROM game_spirits gs
-              JOIN games g ON g.id = gs.game_id
-              JOIN spirits s ON s.id = gs.spirit_id
-             GROUP BY s.id, s.name
-             ORDER BY Games DESC, s.name;
+              JOIN games g ON g.game_id = gs.game_id
+             GROUP BY gs.spirit_id
+             ORDER BY Games DESC, Spirit;
 
-            SELECT COALESCE(a.name, 'No adversary') AS Adversary, g.adversary_level AS Level,
-                   COUNT(*) AS Games, SUM(g.outcome = 'Victory') AS Victories
-              FROM games g LEFT JOIN adversaries a ON a.id = g.adversary_id
-             GROUP BY a.name, g.adversary_level
+            SELECT COALESCE(adversary_name, 'No adversary') AS Adversary, adversary_level AS Level,
+                   COUNT(*) AS Games, SUM(outcome = 'Victory') AS Victories
+              FROM games
+             GROUP BY adversary_name, adversary_level
              ORDER BY Adversary, Level;
 
             SELECT player_count AS PlayerCount, COUNT(*) AS Games, SUM(outcome = 'Victory') AS Victories
@@ -64,7 +50,8 @@ public sealed class SqlStatsService(DbConnectionFactory db) : IStatsService
             .Select(r => new PlayerCountStat(r.PlayerCount, (int)r.Games, (int)r.Victories,
                 Rate(r.Victories, r.Games))).ToList();
 
-        return new StatsResponse(summary, bySpirit, byAdversary, byPlayers);
+        return new StatsResponse(summary, bySpirit, byAdversary, byPlayers,
+            s.LastEventAt is { } at ? new DateTimeOffset(DateTime.SpecifyKind(at, DateTimeKind.Utc)) : null);
     }
 
     private static double Rate(decimal wins, long games) => games == 0 ? 0 : Math.Round((double)wins / games, 3);
@@ -77,6 +64,7 @@ public sealed class SqlStatsService(DbConnectionFactory db) : IStatsService
         public decimal? AverageScore { get; init; }
         public DateTime? LastPlayed { get; init; }
         public long SpiritsPlayed { get; init; }
+        public DateTime? LastEventAt { get; init; }
     }
     private sealed class SpiritRow
     {
