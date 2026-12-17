@@ -1,0 +1,13 @@
+# The homelab deployment. CI updates the image tags below after each build on main,
+# and Argo CD rolls out whatever is committed here.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+images:
+  - name: ghcr.io/phorbox/spirit-tracker-api
+    newTag: latest
+  - name: ghcr.io/phorbox/spirit-tracker-stats
+    newTag: latest
+  - name: ghcr.io/phorbox/spirit-tracker-db-migrate
+    newTag: latest

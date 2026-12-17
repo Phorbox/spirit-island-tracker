@@ -1,0 +1,63 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: stats
+spec:
+  selector:
+    app.kubernetes.io/name: stats
+  ports:
+    - name: http
+      port: 8081
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: stats
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: stats
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: stats
+    spec:
+      imagePullSecrets:
+        - name: ghcr-pull
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: stats
+          image: ghcr.io/phorbox/spirit-tracker-stats:latest
+          env:
+            - name: STATS_DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: spirit-tracker-db, key: stats-password } }
+            - name: ConnectionStrings__StatsDb
+              value: "Server=mysql;Port=3306;Database=spirit_stats;User ID=stats;Password=$(STATS_DB_PASSWORD)"
+            - { name: Kafka__BootstrapServers, value: "kafka:9092" }
+          ports:
+            - { name: http, containerPort: 8081 }
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          resources:
+            requests: { cpu: 25m, memory: 96Mi }
+            limits: { memory: 256Mi }
+      volumes:
+        - name: tmp
+          emptyDir: {}

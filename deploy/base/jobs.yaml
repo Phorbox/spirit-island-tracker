@@ -1,0 +1,59 @@
+# Run on every Argo CD sync, after MySQL and Kafka exist and before the apps roll out.
+# Both are idempotent and wait for their dependency to be ready.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: db-migrate
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  backoffLimit: 6
+  ttlSecondsAfterFinished: 86400
+  template:
+    spec:
+      restartPolicy: OnFailure
+      imagePullSecrets:
+        - name: ghcr-pull
+      containers:
+        - name: migrate
+          image: ghcr.io/phorbox/spirit-tracker-db-migrate:latest
+          env:
+            - { name: MYSQL_HOST, value: mysql }
+            - { name: MYSQL_DATABASE, value: spirit_tracker }
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom: { secretKeyRef: { name: spirit-tracker-db, key: root-password } }
+            - name: STATS_DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: spirit-tracker-db, key: stats-password } }
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { memory: 128Mi }
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: kafka-topics
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  backoffLimit: 6
+  ttlSecondsAfterFinished: 86400
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: create-topics
+          image: apache/kafka:4.4.0
+          command: ["/bin/bash", "-c"]
+          args:
+            - >-
+              /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists
+              --topic games.events --partitions 3 --replication-factor 1 --config retention.ms=-1
+          env:
+            - { name: KAFKA_HEAP_OPTS, value: "-Xmx64m" }
+          resources:
+            requests: { cpu: 10m, memory: 96Mi }
+            limits: { memory: 256Mi }

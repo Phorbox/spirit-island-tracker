@@ -108,15 +108,19 @@ docker compose start stats
 | `e2e/` | Playwright end-to-end tests (TypeScript). |
 | `docker-compose.yml` | MySQL 8.4, Kafka 4.4 (KRaft, one broker), a topic-setup job, the API and the stats service, with memory limits sized for a shared home server. |
 | `.github/workflows/ci.yml` | CI: build, unit tests, then the full stack with Playwright. |
+| `.github/workflows/deploy.yml` | After CI on `main`: push images to GHCR and bump the tags Argo CD deploys. |
+| `deploy/` | Kubernetes manifests (Kustomize), the Argo CD Application and a secrets script. |
+| `db/Dockerfile`, `db/migrate.sh` | Migration image that applies `db/init` on each deploy. |
 
 ### API
 
 | Method | Path | Purpose |
 |---|---|---|
+| GET | `/api/settings` | Whether saving needs a write key |
 | GET | `/api/reference` | Spirits, adversaries and scenarios, grouped by expansion |
 | GET | `/api/games?limit=50` | Most recent games |
 | GET | `/api/games/{id}` | One game |
-| POST | `/api/games` | Log a game (validated; returns 400 with field errors) |
+| POST | `/api/games` | Log a game (validated; returns 400 with field errors; 401 without the write key when one is set) |
 | DELETE | `/api/games/{id}` | Delete a game |
 | GET | `/api/stats` | Summary, by spirit, by adversary and level, by player count (from the stats service) |
 | GET | `/healthz`, `/readyz` | Liveness, and readiness (checks the database) for Kubernetes probes |
@@ -157,18 +161,26 @@ score, notes). `game_spirits` links each game to the spirits played, kept separa
 player count because one player can run two spirits. `spirits`, `adversaries` and
 `scenarios` are reference tables tagged with their `expansions`.
 
-## Ready for Kubernetes
+## Deployment
+
+The live site runs on k3s on a home Proxmox server. When CI passes on `main`, GitHub
+Actions pushes images to GHCR and commits the new tags to `deploy/overlays/homelab`; Argo CD
+in the cluster picks that up and deploys it. A Cloudflare Tunnel makes it public without
+opening any ports. Setup and details: [docs/deploy.md](docs/deploy.md).
 
 Each service is one stateless container listening on a single port, configured only by
-environment variables, running as a non-root user, with `/healthz` and `/readyz` for probes.
-The topic setup is a one-shot job, which maps to a Kubernetes Job.
+environment variables, running as non-root with a read-only filesystem, with `/healthz` and
+`/readyz` for probes. Schema migrations and topic creation run as Jobs on each sync.
+
+On a public deployment, set `WriteProtection__Key`: visitors can browse but adding or
+deleting games needs the key (sent as the `X-Write-Key` header; the UI asks for it once).
 
 ## Roadmap
 
 1. ✅ .NET API, MySQL schema, web UI, Docker Compose
 2. ✅ Kafka with a transactional outbox, a separate stats service, Playwright end-to-end tests, CI
-3. Deploy to k3s on Proxmox through GitHub Actions (self-hosted runner) and Argo CD,
-   exposed with a Cloudflare Tunnel
+3. ✅ Deploy to k3s on Proxmox: GitHub Actions publishes images, Argo CD deploys them,
+   a Cloudflare Tunnel makes the site public ([docs/deploy.md](docs/deploy.md))
 4. A "How it's built" page and a demo write-up
 
 ---
