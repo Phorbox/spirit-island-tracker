@@ -4,3 +4,4 @@
 .env
 tests/
 docs/
+e2e/

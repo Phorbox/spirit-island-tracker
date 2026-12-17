@@ -184,10 +184,21 @@ function deleteButton(game) {
   return button;
 }
 
+async function refreshStats() {
+  try {
+    renderStats(await api("/api/stats"));
+    $("#stats-status").textContent = "";
+  } catch (err) {
+    $("#stats-status").textContent = `Stats are unavailable right now (${err.message}).`;
+  }
+}
+
+// Stats are built asynchronously by the stats service from Kafka events, so they can
+// trail a save by a moment. Refresh now, then once more shortly after.
 async function refresh() {
-  const [games, stats] = await Promise.all([api("/api/games?limit=50"), api("/api/stats")]);
+  const [games] = await Promise.all([api("/api/games?limit=50"), refreshStats()]);
   renderGames(games);
-  renderStats(stats);
+  setTimeout(refreshStats, 1500);
 }
 
 async function init() {

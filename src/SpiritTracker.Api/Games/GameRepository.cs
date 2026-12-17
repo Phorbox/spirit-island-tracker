@@ -1,5 +1,8 @@
+using System.Data.Common;
 using Dapper;
 using SpiritTracker.Api.Data;
+using SpiritTracker.Api.Events;
+using SpiritTracker.Contracts;
 
 namespace SpiritTracker.Api.Games;
 
@@ -40,7 +43,8 @@ public sealed class GameRepository(DbConnectionFactory db)
         return (await AttachSpiritsAsync(conn, games, ct)).SingleOrDefault();
     }
 
-    public async Task<int> CreateAsync(CreateGameRequest r, CancellationToken ct)
+    /// <summary>Saves the game and its GameLogged event in one transaction (transactional outbox).</summary>
+    public async Task<int> CreateAsync(CreateGameRequest r, DateTimeOffset now, CancellationToken ct)
     {
         await using var conn = await db.OpenAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
@@ -62,15 +66,49 @@ public sealed class GameRepository(DbConnectionFactory db)
             "INSERT INTO game_spirits (game_id, spirit_id) VALUES (@GameId, @SpiritId)",
             r.SpiritIds!.Select(s => new { GameId = id, SpiritId = s }), tx, cancellationToken: ct));
 
+        var snapshot = await LoadSnapshotAsync(conn, tx, id, ct)
+            ?? throw new InvalidOperationException($"Game {id} vanished inside its own transaction.");
+        await Outbox.EnqueueAsync(conn, tx, GameEvent.Logged(snapshot, now), ct);
+
         await tx.CommitAsync(ct);
         return id;
     }
 
-    public async Task<bool> DeleteAsync(int id, CancellationToken ct)
+    /// <summary>Deletes the game and records a GameDeleted event in the same transaction.</summary>
+    public async Task<bool> DeleteAsync(int id, DateTimeOffset now, CancellationToken ct)
     {
         await using var conn = await db.OpenAsync(ct);
-        return await conn.ExecuteAsync(new CommandDefinition(
-            "DELETE FROM games WHERE id = @id", new { id }, cancellationToken: ct)) > 0;
+        await using var tx = await conn.BeginTransactionAsync(ct);
+
+        var snapshot = await LoadSnapshotAsync(conn, tx, id, ct);
+        if (snapshot is null) return false;
+
+        await conn.ExecuteAsync(new CommandDefinition(
+            "DELETE FROM games WHERE id = @id", new { id }, tx, cancellationToken: ct));
+        await Outbox.EnqueueAsync(conn, tx, GameEvent.Deleted(snapshot, now), ct);
+
+        await tx.CommitAsync(ct);
+        return true;
+    }
+
+    private static async Task<GameSnapshot?> LoadSnapshotAsync(
+        DbConnection conn, DbTransaction tx, int id, CancellationToken ct)
+    {
+        var game = await conn.QuerySingleOrDefaultAsync<GameRow>(new CommandDefinition(
+            GameSelect + " WHERE g.id = @id FOR UPDATE", new { id }, tx, cancellationToken: ct));
+        if (game is null) return null;
+
+        var spirits = await conn.QueryAsync<GameSpiritRow>(new CommandDefinition("""
+            SELECT gs.game_id AS GameId, s.id AS Id, s.name AS Name
+              FROM game_spirits gs JOIN spirits s ON s.id = gs.spirit_id
+             WHERE gs.game_id = @id ORDER BY s.name
+            """, new { id }, tx, cancellationToken: ct));
+
+        return new GameSnapshot(game.Id, DateOnly.FromDateTime(game.PlayedOn), game.PlayerCount,
+            spirits.Select(s => new NamedRef(s.Id, s.Name)).ToList(),
+            game.AdversaryId is { } aid ? new NamedRef(aid, game.AdversaryName!) : null, game.AdversaryLevel,
+            game.ScenarioId is { } sid ? new NamedRef(sid, game.ScenarioName!) : null,
+            game.Outcome, game.Score);
     }
 
     private const string GameSelect = """
@@ -84,7 +122,7 @@ public sealed class GameRepository(DbConnectionFactory db)
         """;
 
     private static async Task<IReadOnlyList<GameDto>> AttachSpiritsAsync(
-        System.Data.Common.DbConnection conn, List<GameRow> games, CancellationToken ct)
+        DbConnection conn, List<GameRow> games, CancellationToken ct)
     {
         if (games.Count == 0) return [];
         var spirits = (await conn.QueryAsync<GameSpiritRow>(new CommandDefinition("""

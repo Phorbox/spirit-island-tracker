@@ -19,37 +19,95 @@ docker compose up --build
 ```
 
 Open <http://localhost:8080>. The first start takes a minute while MySQL creates the
-schema and loads the spirits, adversaries and scenarios.
+schema, loads the spirits, adversaries and scenarios, and Kafka creates its topic.
+
+The stack is MySQL, a single Kafka broker, the API and the stats service. Together they
+use roughly 700 MB of RAM at idle.
+
+> **Upgrading from step 1?** The database init scripts only run on an empty volume, so run
+> `docker compose down -v` once to start fresh (this deletes logged games).
 
 To stop: `docker compose down`. Your games are kept in the `mysql-data` volume;
 `docker compose down -v` wipes them.
 
-### Run the API outside Docker
+### Run the .NET services outside Docker
 
-With the .NET 10 SDK installed and MySQL running from Compose (`docker compose up -d mysql`):
+With the .NET 10 SDK installed and the infrastructure running from Compose
+(`docker compose up -d mysql kafka kafka-init`):
 
 ```bash
-dotnet run --project src/SpiritTracker.Api
+dotnet run --project src/SpiritTracker.Api     # http://localhost:8080 (UI + API)
+dotnet run --project src/SpiritTracker.Stats   # http://localhost:8081
 ```
 
-`appsettings.json` points at `localhost:3306` with the dev password; override it with
-the `ConnectionStrings__TrackerDb` environment variable if yours differs.
+Kafka is reachable from the host on `localhost:29092`. The `appsettings.json` files use the
+`.env.example` passwords; override with `ConnectionStrings__TrackerDb` /
+`ConnectionStrings__StatsDb` if yours differ.
 
 ### Tests
 
 ```bash
-dotnet test
+dotnet test                                   # unit tests
+
+docker compose up -d --build                  # end-to-end: needs the stack running
+cd e2e && npm ci && npx playwright install chromium && npx playwright test
+```
+
+Set `BASE_URL` to run the Playwright suite against another deployment. GitHub Actions
+(`.github/workflows/ci.yml`) runs both on every pull request: unit tests, then the whole
+stack in Docker Compose with Playwright against it.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    UI[Web UI] -->|REST| API[API<br/>.NET 10]
+    API -->|games + outbox<br/>one transaction| DB1[(MySQL<br/>spirit_tracker)]
+    API -. OutboxRelay .-> K{{Kafka<br/>games.events}}
+    K --> S[Stats service<br/>.NET 10]
+    S --> DB2[(MySQL<br/>spirit_stats)]
+    API -->|GET /stats| S
+```
+
+- **Writes** go to the API. Saving or deleting a game also writes a `GameLogged` /
+  `GameDeleted` event to an **outbox table in the same transaction**, so a game is never
+  saved without its event, even if Kafka is down.
+- **OutboxRelay** (a background service in the API) publishes outbox rows to the
+  `games.events` topic, keyed by game id so each game's events stay in order. Rows are
+  claimed with `FOR UPDATE SKIP LOCKED`, so several API replicas can relay safely.
+- **The stats service** consumes the topic and keeps its own copy of the data in its own
+  database (`spirit_stats`). Applying an event is an upsert or delete by game id, so
+  duplicates are harmless. It commits Kafka offsets only after an event is applied.
+- **Stats are eventually consistent**: they trail a save by well under a second. The topic
+  keeps events forever, so the stats service can rebuild from scratch by replaying it.
+
+Things you can try:
+
+```bash
+docker compose stop kafka      # log a game in the UI: it saves, stats don't move yet
+docker compose start kafka     # within seconds the outbox drains and the stats catch up
+
+# Rebuild the stats from the event log
+docker compose stop stats
+docker compose exec mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -e "DROP DATABASE spirit_stats; CREATE DATABASE spirit_stats;"'
+docker compose exec kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 \
+  --group stats-service --reset-offsets --to-earliest --topic games.events --execute
+docker compose start stats
 ```
 
 ## What's in here
 
 | Path | What it is |
 |---|---|
-| `src/SpiritTracker.Api/` | ASP.NET Core minimal API (.NET 10) using Dapper + MySqlConnector. Also serves the web UI from `wwwroot/`. |
+| `src/SpiritTracker.Api/` | ASP.NET Core minimal API (.NET 10) using Dapper + MySqlConnector. Owns games, writes events to the outbox and relays them to Kafka. Also serves the web UI from `wwwroot/`. |
+| `src/SpiritTracker.Stats/` | Stats service: Kafka consumer (Confluent.Kafka) that builds its own read model in MySQL and serves `GET /stats`. |
+| `src/SpiritTracker.Contracts/` | Event and stats types shared by both services. |
 | `src/SpiritTracker.Api/wwwroot/` | Plain HTML/CSS/JS front end. No build step. Elements carry `data-testid` attributes for Playwright. |
-| `db/init/` | MySQL schema and reference data. Runs on the database's first start. |
-| `tests/SpiritTracker.Api.Tests/` | xUnit tests for game validation. |
-| `docker-compose.yml` | MySQL 8.4 + the API, with memory limits sized for a shared home server. |
+| `db/init/` | API schema, reference data, outbox table, and the stats service's database and user. Runs on MySQL's first start. |
+| `tests/SpiritTracker.Api.Tests/` | xUnit tests for game validation and the event format. |
+| `e2e/` | Playwright end-to-end tests (TypeScript). |
+| `docker-compose.yml` | MySQL 8.4, Kafka 4.4 (KRaft, one broker), a topic-setup job, the API and the stats service, with memory limits sized for a shared home server. |
+| `.github/workflows/ci.yml` | CI: build, unit tests, then the full stack with Playwright. |
 
 ### API
 
@@ -60,7 +118,7 @@ dotnet test
 | GET | `/api/games/{id}` | One game |
 | POST | `/api/games` | Log a game (validated; returns 400 with field errors) |
 | DELETE | `/api/games/{id}` | Delete a game |
-| GET | `/api/stats` | Summary, by spirit, by adversary and level, by player count |
+| GET | `/api/stats` | Summary, by spirit, by adversary and level, by player count (from the stats service) |
 | GET | `/healthz`, `/readyz` | Liveness, and readiness (checks the database) for Kubernetes probes |
 
 Example:
@@ -72,6 +130,26 @@ curl -X POST localhost:8080/api/games -H 'Content-Type: application/json' -d '{
 }'
 ```
 
+The stats service listens on 8081 with `GET /stats`, `/healthz` and `/readyz`.
+
+### Event format
+
+Messages on `games.events` are JSON, keyed by game id:
+
+```json
+{
+  "eventId": "5d1c…", "type": "GameLogged", "occurredAt": "2026-12-17T19:12:32Z", "gameId": 7, "version": 1,
+  "game": {
+    "gameId": 7, "playedOn": "2026-12-15", "playerCount": 2,
+    "spirits": [{ "id": 1, "name": "Lightning's Swift Strike" }, { "id": 5, "name": "Thunderspeaker" }],
+    "adversary": { "id": 2, "name": "England" }, "adversaryLevel": 3, "scenario": null,
+    "outcome": "Victory", "score": 38
+  }
+}
+```
+
+Events carry display names so consumers never need to call back into the API.
+
 ### Data model
 
 `games` holds one row per play (date, player count, adversary and level, scenario, outcome,
@@ -79,20 +157,16 @@ score, notes). `game_spirits` links each game to the spirits played, kept separa
 player count because one player can run two spirits. `spirits`, `adversaries` and
 `scenarios` are reference tables tagged with their `expansions`.
 
-## Design choices that set up later steps
+## Ready for Kubernetes
 
-- **Events:** saving a game raises a `GameLogged` event through `IGameEventPublisher`.
-  Right now it only logs; step 2 swaps in a Kafka producer without touching the endpoint.
-- **Stats:** `/api/stats` goes through `IStatsService`, computed in SQL today. Step 2 moves
-  this into a separate stats service that consumes the Kafka events.
-- **Kubernetes-ready:** one stateless container listening on 8080, configured only by
-  environment variables, running as a non-root user, with health and readiness endpoints.
-- **Lightweight:** the API idles around 40 MB and MySQL is capped with a 128 MB buffer pool.
+Each service is one stateless container listening on a single port, configured only by
+environment variables, running as a non-root user, with `/healthz` and `/readyz` for probes.
+The topic setup is a one-shot job, which maps to a Kubernetes Job.
 
 ## Roadmap
 
 1. ✅ .NET API, MySQL schema, web UI, Docker Compose
-2. Kafka (`games.logged` topic), a separate stats service, Playwright end-to-end tests
+2. ✅ Kafka with a transactional outbox, a separate stats service, Playwright end-to-end tests, CI
 3. Deploy to k3s on Proxmox through GitHub Actions (self-hosted runner) and Argo CD,
    exposed with a Cloudflare Tunnel
 4. A "How it's built" page and a demo write-up
