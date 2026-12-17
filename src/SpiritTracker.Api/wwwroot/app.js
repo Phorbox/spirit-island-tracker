@@ -18,11 +18,24 @@ function el(tag, attrs = {}, ...children) {
   return node;
 }
 
-async function api(path, options = {}) {
-  const response = await fetch(path, {
-    headers: { "Content-Type": "application/json" },
-    ...options,
-  });
+const WRITE_KEY = "spiritTracker.writeKey";
+
+async function api(path, options = {}, retried = false) {
+  const headers = { "Content-Type": "application/json" };
+  const key = localStorage.getItem(WRITE_KEY);
+  if (key) headers["X-Write-Key"] = key;
+  const response = await fetch(path, { ...options, headers });
+
+  // A public deployment is read-only for visitors; the owner enters the write key once.
+  if (response.status === 401 && !retried) {
+    const entered = window.prompt("This tracker is read-only for visitors. Enter the write key to save changes:");
+    if (entered) {
+      localStorage.setItem(WRITE_KEY, entered.trim());
+      return api(path, options, true);
+    }
+  }
+  if (response.status === 401) localStorage.removeItem(WRITE_KEY);
+
   if (response.status === 204) return null;
   const body = await response.json().catch(() => null);
   if (!response.ok) {
@@ -204,7 +217,10 @@ async function refresh() {
 async function init() {
   form.playedOn.value = new Date().toLocaleDateString("en-CA"); // yyyy-mm-dd in local time
   try {
-    const ref = await api("/api/reference");
+    const [ref, settings] = await Promise.all([api("/api/reference"), api("/api/settings")]);
+    if (settings.writeKeyRequired && !localStorage.getItem(WRITE_KEY)) {
+      $("#read-only-note").hidden = false;
+    }
     renderSpiritPicker(ref.spirits);
     fillSelect(form.adversaryId, ref.adversaries);
     fillSelect(form.scenarioId, ref.scenarios);

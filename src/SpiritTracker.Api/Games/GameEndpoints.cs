@@ -8,6 +8,10 @@ public static class GameEndpoints
     {
         var api = app.MapGroup("/api");
 
+        // Lets the UI know whether to ask for a write key before saving.
+        api.MapGet("/settings", (IConfiguration config) =>
+            new { writeKeyRequired = !string.IsNullOrEmpty(config["WriteProtection:Key"]) });
+
         api.MapGet("/reference", (GameRepository repo, CancellationToken ct) => repo.GetReferenceDataAsync(ct));
 
         api.MapGet("/games", (GameRepository repo, CancellationToken ct, int limit = 50) =>
@@ -36,10 +40,11 @@ public static class GameEndpoints
             }
 
             return Results.Created($"/api/games/{id}", await repo.GetAsync(id, ct));
-        });
+        }).AddEndpointFilter<WriteKeyFilter>();
 
         api.MapDelete("/games/{id:int}", async (int id, GameRepository repo, TimeProvider clock, CancellationToken ct) =>
-            await repo.DeleteAsync(id, clock.GetUtcNow(), ct) ? Results.NoContent() : Results.NotFound());
+            await repo.DeleteAsync(id, clock.GetUtcNow(), ct) ? Results.NoContent() : Results.NotFound())
+            .AddEndpointFilter<WriteKeyFilter>();
 
         return app;
     }

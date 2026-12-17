@@ -1,0 +1,28 @@
+# Apply once: kubectl apply -n argocd -f deploy/argocd/application.yaml
+# Argo CD then keeps the cluster in sync with deploy/overlays/homelab on main.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: spirit-tracker
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/Phorbox/spirit-island-tracker.git
+    targetRevision: main
+    path: deploy/overlays/homelab
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: spirit-tracker
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 5m

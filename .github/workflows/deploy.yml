@@ -1,0 +1,101 @@
+name: Deploy
+
+# After CI passes on main: build and push the images to GitHub Container Registry, then
+# commit the new image tags to deploy/overlays/homelab. Argo CD (running in the cluster)
+# notices the commit and rolls it out. GitHub never needs access to the home network.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write   # commit the new image tags
+  packages: write   # push to ghcr.io
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Build and push images
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.vars.outputs.tag }}
+    strategy:
+      matrix:
+        include:
+          - image: spirit-tracker-api
+            dockerfile: src/SpiritTracker.Api/Dockerfile
+            context: .
+          - image: spirit-tracker-stats
+            dockerfile: src/SpiritTracker.Stats/Dockerfile
+            context: .
+          - image: spirit-tracker-db-migrate
+            dockerfile: db/Dockerfile
+            context: db
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - id: vars
+        run: |
+          echo "owner=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+          echo "tag=sha-$(git rev-parse --short=12 HEAD)" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          push: true
+          tags: |
+            ghcr.io/${{ steps.vars.outputs.owner }}/${{ matrix.image }}:${{ steps.vars.outputs.tag }}
+            ghcr.io/${{ steps.vars.outputs.owner }}/${{ matrix.image }}:latest
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.event.workflow_run.head_sha || github.sha }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+  release:
+    name: Point the homelab overlay at the new images
+    needs: publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+
+      - name: Update image tags
+        working-directory: deploy/overlays/homelab
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          tag="${{ needs.publish.outputs.tag }}"
+          for image in spirit-tracker-api spirit-tracker-stats spirit-tracker-db-migrate; do
+            kustomize edit set image "ghcr.io/${owner}/${image}=ghcr.io/${owner}/${image}:${tag}"
+          done
+          git diff
+
+      - name: Commit and push
+        run: |
+          if git diff --quiet; then echo "Tags already current"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Deploy ${{ needs.publish.outputs.tag }} to homelab"
+          for attempt in 1 2 3; do
+            git push origin HEAD:main && exit 0
+            git pull --rebase origin main
+          done
+          exit 1
