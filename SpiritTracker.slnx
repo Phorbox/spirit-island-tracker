@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SpiritTracker.Api/SpiritTracker.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SpiritTracker.Api.Tests/SpiritTracker.Api.Tests.csproj" />
+  </Folder>
+</Solution>

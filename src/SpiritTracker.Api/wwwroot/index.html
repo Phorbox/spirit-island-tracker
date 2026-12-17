@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Spirit Island Tracker</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <h1>Spirit Island Tracker</h1>
+    <p class="tagline">Log your plays. See how the island is holding up.</p>
+  </header>
+
+  <main>
+    <section class="card" aria-labelledby="log-heading">
+      <h2 id="log-heading">Log a game</h2>
+      <form id="game-form" data-testid="game-form" novalidate>
+        <div class="row">
+          <label>Date played
+            <input type="date" name="playedOn" required data-testid="played-on">
+          </label>
+          <label>Players
+            <select name="playerCount" data-testid="player-count">
+              <option>1</option><option selected>2</option><option>3</option>
+              <option>4</option><option>5</option><option>6</option>
+            </select>
+          </label>
+          <fieldset class="outcome">
+            <legend>Outcome</legend>
+            <label><input type="radio" name="outcome" value="Victory" checked data-testid="outcome-victory"> Victory</label>
+            <label><input type="radio" name="outcome" value="Defeat" data-testid="outcome-defeat"> Defeat</label>
+          </fieldset>
+        </div>
+
+        <fieldset>
+          <legend>Spirits <span class="hint" id="spirit-count">(0 picked)</span></legend>
+          <input type="search" id="spirit-filter" placeholder="Filter spirits…" aria-label="Filter spirits" data-testid="spirit-filter">
+          <div id="spirit-list" class="spirit-list" data-testid="spirit-list"></div>
+        </fieldset>
+
+        <div class="row">
+          <label>Adversary
+            <select name="adversaryId" data-testid="adversary"><option value="">None</option></select>
+          </label>
+          <label>Level
+            <select name="adversaryLevel" data-testid="adversary-level" disabled>
+              <option>0</option><option>1</option><option>2</option><option>3</option>
+              <option>4</option><option>5</option><option>6</option>
+            </select>
+          </label>
+          <label>Scenario
+            <select name="scenarioId" data-testid="scenario"><option value="">None</option></select>
+          </label>
+          <label>Score
+            <input type="number" name="score" min="-100" max="500" placeholder="optional" data-testid="score">
+          </label>
+        </div>
+
+        <label>Notes
+          <textarea name="notes" rows="2" maxlength="1000" placeholder="Anything memorable?" data-testid="notes"></textarea>
+        </label>
+
+        <div class="actions">
+          <button type="submit" data-testid="submit-game">Save game</button>
+          <p id="form-message" role="status" data-testid="form-message"></p>
+        </div>
+      </form>
+    </section>
+
+    <section class="card" aria-labelledby="stats-heading">
+      <h2 id="stats-heading">Stats</h2>
+      <div id="summary" class="tiles" data-testid="stats-summary"></div>
+      <h3>By spirit</h3>
+      <div id="by-spirit" data-testid="stats-by-spirit"></div>
+      <h3>By adversary</h3>
+      <div id="by-adversary" data-testid="stats-by-adversary"></div>
+      <h3>By player count</h3>
+      <div id="by-players" data-testid="stats-by-players"></div>
+    </section>
+
+    <section class="card wide" aria-labelledby="games-heading">
+      <h2 id="games-heading">Recent games</h2>
+      <div id="games" data-testid="games-list"></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    A fan-made tracker for the board game Spirit Island. Not affiliated with Greater Than Games.
+  </footer>
+</body>
+</html>

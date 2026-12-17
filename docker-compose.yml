@@ -1,0 +1,48 @@
+# Local stack: MySQL + the .NET API (which also serves the web UI).
+# Usage: cp .env.example .env && docker compose up --build   →  http://localhost:8080
+name: spirit-island-tracker
+
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set in .env}
+      MYSQL_DATABASE: spirit_tracker
+      MYSQL_USER: tracker
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set in .env}
+    # Keep MySQL small: the home server shares its RAM with other services.
+    command:
+      - --innodb-buffer-pool-size=128M
+      - --performance-schema=OFF
+      - --max-connections=50
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "127.0.0.1:3306:3306"
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u tracker -p$$MYSQL_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+    mem_limit: 512m
+
+  api:
+    build:
+      context: .
+      dockerfile: src/SpiritTracker.Api/Dockerfile
+    image: spirit-tracker-api:local
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      ConnectionStrings__TrackerDb: "Server=mysql;Port=3306;Database=spirit_tracker;User ID=tracker;Password=${MYSQL_PASSWORD}"
+    ports:
+      - "8080:8080"
+    mem_limit: 256m
+
+volumes:
+  mysql-data:
