@@ -24,6 +24,30 @@ jobs:
       - run: dotnet build -warnaserror
       - run: dotnet test --no-build
 
+  deploy-config:
+    name: Kubernetes overlays and Terraform
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Render every overlay
+        run: |
+          for overlay in deploy/overlays/*/; do
+            echo "::group::${overlay}"
+            kubectl kustomize "${overlay}" > /dev/null
+            echo "ok"
+            echo "::endgroup::"
+          done
+      - uses: hashicorp/setup-terraform@v3
+      - run: terraform fmt -check -recursive infra
+      - name: Validate every Terraform root
+        run: |
+          for env in infra/envs/*/; do
+            echo "::group::${env}"
+            terraform -chdir="${env}" init -backend=false -input=false
+            terraform -chdir="${env}" validate
+            echo "::endgroup::"
+          done
+
   e2e:
     name: End-to-end (Docker Compose + Playwright)
     needs: unit-tests

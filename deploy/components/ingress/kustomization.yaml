@@ -1,0 +1,11 @@
+# Public access through the cloud's own load balancer. Each overlay sets the
+# ingressClassName (and any annotations) for its provider.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+namespace: spirit-tracker
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: spirit-tracker
+    includeSelectors: false
+resources:
+  - ingress.yaml

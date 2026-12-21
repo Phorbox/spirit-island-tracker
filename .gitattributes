@@ -1,0 +1,7 @@
+# Scripts run inside Linux containers. A Windows checkout with CRLF line endings breaks them
+# ("/bin/bash^M: bad interpreter"), so always check them out with LF.
+* text=auto
+*.sh text eol=lf
+*.sql text eol=lf
+Dockerfile text eol=lf
+*.png binary

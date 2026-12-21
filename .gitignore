@@ -6,3 +6,10 @@ obj/
 *.user
 .env
 TestResults/
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+crash.log

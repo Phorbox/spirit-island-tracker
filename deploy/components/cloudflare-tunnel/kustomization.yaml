@@ -1,0 +1,13 @@
+# Public access through a Cloudflare Tunnel: an outbound-only connection, so nothing listens
+# on a public port. Used where the cluster sits behind NAT (the homelab). Cloud overlays use
+# an Ingress and the cloud's load balancer instead.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+# base's namespace and labels don't reach a component's resources, so repeat them here.
+namespace: spirit-tracker
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: spirit-tracker
+    includeSelectors: false
+resources:
+  - cloudflared.yaml
