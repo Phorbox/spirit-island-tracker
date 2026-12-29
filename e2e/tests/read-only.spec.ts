@@ -6,6 +6,8 @@ import { uniqueNote } from "./helpers";
 // The local Compose stack has no key, so these only run when WRITE_KEY is given.
 test.describe("public read-only mode", () => {
   test.skip(!process.env.WRITE_KEY, "set WRITE_KEY to test a write-protected deployment");
+  // Act as a visitor: drop the owner's key header that playwright.config.ts adds.
+  test.use({ extraHTTPHeaders: {} });
 
   test("visitors can't save, and the owner can after entering the key", async ({ page, request }) => {
     const denied = await request.post("/api/games", { data: {} });

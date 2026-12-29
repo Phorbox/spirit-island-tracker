@@ -109,7 +109,8 @@ docker compose start stats
 | `docker-compose.yml` | MySQL 8.4, Kafka 4.4 (KRaft, one broker), a topic-setup job, the API and the stats service, with memory limits sized for a shared home server. |
 | `.github/workflows/ci.yml` | CI: build, unit tests, then the full stack with Playwright. |
 | `.github/workflows/deploy.yml` | After CI on `main`: push images to GHCR and bump the tags Argo CD deploys. |
-| `deploy/` | Kubernetes manifests (Kustomize), the Argo CD Application and a secrets script. |
+| `deploy/` | Kubernetes manifests (Kustomize): a shared `base`, an overlay per target (`homelab`, `aks`, `eks`, `local`), the Argo CD Application and a secrets script. |
+| `infra/` | Terraform: one provider-agnostic module that installs Argo CD and the app, plus a root module per target (AKS, EKS, or any existing cluster). See [infra/README.md](infra/README.md). |
 | `db/Dockerfile`, `db/migrate.sh` | Migration image that applies `db/init` on each deploy. |
 
 ### API
@@ -181,7 +182,10 @@ deleting games needs the key (sent as the `X-Write-Key` header; the UI asks for 
 2. ✅ Kafka with a transactional outbox, a separate stats service, Playwright end-to-end tests, CI
 3. ✅ Deploy to k3s on Proxmox: GitHub Actions publishes images, Argo CD deploys them,
    a Cloudflare Tunnel makes the site public ([docs/deploy.md](docs/deploy.md))
-4. A "How it's built" page and a demo write-up
+4. Provider-independent deployment: Terraform builds an AKS or EKS cluster (or uses an
+   existing one) and installs Argo CD and the app; switching is `terraform apply` in another
+   folder ([infra/README.md](infra/README.md))
+5. A "How it's built" page and a demo write-up
 
 ---
 

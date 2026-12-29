@@ -1,0 +1,22 @@
+# A local cluster (kind or Docker Desktop Kubernetes) running images built on this machine:
+#
+#   docker compose build
+#   docker build -t spirit-tracker-db-migrate:local db
+#   kind load docker-image spirit-tracker-api:local spirit-tracker-stats:local spirit-tracker-db-migrate:local
+#
+# No public access; reach the app with
+#   kubectl -n spirit-tracker port-forward svc/api 8080:8080
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+- ../../base
+images:
+- name: ghcr.io/phorbox/spirit-tracker-api
+  newName: spirit-tracker-api
+  newTag: local
+- name: ghcr.io/phorbox/spirit-tracker-db-migrate
+  newName: spirit-tracker-db-migrate
+  newTag: local
+- name: ghcr.io/phorbox/spirit-tracker-stats
+  newName: spirit-tracker-stats
+  newTag: local

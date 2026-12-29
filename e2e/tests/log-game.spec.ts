@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures";
 import { getStats, totalGames, uniqueNote } from "./helpers";
 
 test.describe("logging a game", () => {

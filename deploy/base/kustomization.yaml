@@ -12,4 +12,5 @@ resources:
   - jobs.yaml
   - api.yaml
   - stats.yaml
-  - cloudflared.yaml
+# Public access is chosen per overlay: components/cloudflare-tunnel (homelab), or an
+# Ingress (overlays/aks, overlays/eks). overlays/local has none; use port-forward.

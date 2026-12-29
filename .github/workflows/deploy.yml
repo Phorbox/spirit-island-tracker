@@ -70,7 +70,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}
 
   release:
-    name: Point the homelab overlay at the new images
+    name: Point the deployment overlays at the new images
     needs: publish
     runs-on: ubuntu-latest
     steps:
@@ -78,13 +78,18 @@ jobs:
         with:
           ref: main
 
+      # Every overlay that pulls from GHCR. Whichever cluster Terraform built (infra/envs/*)
+      # has Argo CD following one of these, so it picks up the new tag.
       - name: Update image tags
-        working-directory: deploy/overlays/homelab
         run: |
           owner="${GITHUB_REPOSITORY_OWNER,,}"
           tag="${{ needs.publish.outputs.tag }}"
-          for image in spirit-tracker-api spirit-tracker-stats spirit-tracker-db-migrate; do
-            kustomize edit set image "ghcr.io/${owner}/${image}=ghcr.io/${owner}/${image}:${tag}"
+          for overlay in homelab aks eks; do
+            pushd "deploy/overlays/${overlay}" > /dev/null
+            for image in spirit-tracker-api spirit-tracker-stats spirit-tracker-db-migrate; do
+              kustomize edit set image "ghcr.io/${owner}/${image}=ghcr.io/${owner}/${image}:${tag}"
+            done
+            popd > /dev/null
           done
           git diff
 
@@ -93,7 +98,7 @@ jobs:
           if git diff --quiet; then echo "Tags already current"; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -am "Deploy ${{ needs.publish.outputs.tag }} to homelab"
+          git commit -am "Deploy ${{ needs.publish.outputs.tag }}"
           for attempt in 1 2 3; do
             git push origin HEAD:main && exit 0
             git pull --rebase origin main
