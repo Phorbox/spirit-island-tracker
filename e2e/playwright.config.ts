@@ -14,6 +14,8 @@ export default defineConfig({
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
   use: {
     baseURL: process.env.BASE_URL ?? "http://localhost:8080",
+    // Write-protected deployments: API calls in tests act as the owner (see tests/fixtures.ts).
+    extraHTTPHeaders: process.env.WRITE_KEY ? { "X-Write-Key": process.env.WRITE_KEY } : undefined,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },

@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures";
 import { createGameViaApi, totalGames, uniqueNote } from "./helpers";
 
 test("deleting a game removes it and updates the stats", async ({ page, request }) => {
