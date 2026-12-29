@@ -7,27 +7,27 @@ resources:
 components:
 - ../../components/ingress
 patches:
-- target:
-    kind: StatefulSet
-  patch: |-
+- patch: |-
     - op: add
       path: /spec/volumeClaimTemplates/0/spec/storageClassName
       value: managed-csi
-- target:
-    kind: Ingress
-    name: spirit-tracker
-  patch: |-
+  target:
+    kind: StatefulSet
+- patch: |-
     - op: replace
       path: /spec/ingressClassName
       value: webapprouting.kubernetes.azure.com
+  target:
+    kind: Ingress
+    name: spirit-tracker
 # CI updates these tags after each build on main (see .github/workflows/deploy.yml).
 images:
 - name: ghcr.io/phorbox/spirit-tracker-api
   newName: ghcr.io/phorbox/spirit-tracker-api
-  newTag: sha-0d32654a6553
+  newTag: sha-448f8e8d106b
 - name: ghcr.io/phorbox/spirit-tracker-db-migrate
   newName: ghcr.io/phorbox/spirit-tracker-db-migrate
-  newTag: sha-0d32654a6553
+  newTag: sha-448f8e8d106b
 - name: ghcr.io/phorbox/spirit-tracker-stats
   newName: ghcr.io/phorbox/spirit-tracker-stats
-  newTag: sha-0d32654a6553
+  newTag: sha-448f8e8d106b

@@ -13,20 +13,20 @@ components:
 - ../../components/cloudflare-tunnel
 - ../../components/ingress
 patches:
-- target:
-    kind: Ingress
-    name: spirit-tracker
-  patch: |-
+- patch: |-
     - op: replace
       path: /spec/ingressClassName
       value: traefik
+  target:
+    kind: Ingress
+    name: spirit-tracker
 images:
 - name: ghcr.io/phorbox/spirit-tracker-api
   newName: ghcr.io/phorbox/spirit-tracker-api
-  newTag: sha-0d32654a6553
+  newTag: sha-448f8e8d106b
 - name: ghcr.io/phorbox/spirit-tracker-db-migrate
   newName: ghcr.io/phorbox/spirit-tracker-db-migrate
-  newTag: sha-0d32654a6553
+  newTag: sha-448f8e8d106b
 - name: ghcr.io/phorbox/spirit-tracker-stats
   newName: ghcr.io/phorbox/spirit-tracker-stats
-  newTag: sha-0d32654a6553
+  newTag: sha-448f8e8d106b
