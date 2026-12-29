@@ -1,11 +1,25 @@
 # The homelab deployment. CI updates the image tags below after each build on main,
 # and Argo CD rolls out whatever is committed here.
+#
+# Two ways in:
+# - Home network: k3s's built-in Traefik serves the Ingress on the node (10.10.10.40:80), and
+#   the Proxmox host forwards http://192.168.1.10 to it (see the homelab repo's SETUP.md).
+# - Internet: the Cloudflare Tunnel, once its token secret exists.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
 - ../../base
 components:
 - ../../components/cloudflare-tunnel
+- ../../components/ingress
+patches:
+- target:
+    kind: Ingress
+    name: spirit-tracker
+  patch: |-
+    - op: replace
+      path: /spec/ingressClassName
+      value: traefik
 images:
 - name: ghcr.io/phorbox/spirit-tracker-api
   newName: ghcr.io/phorbox/spirit-tracker-api
