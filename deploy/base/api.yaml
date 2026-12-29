@@ -9,6 +9,11 @@ spec:
     - name: http
       port: 8080
       targetPort: http
+    # In-cluster only: /internal/work for the load demo. Nothing public routes here
+    # (the tunnel and Ingress use port 8080), and network-policy.yaml admits only loadgen.
+    - name: internal
+      port: 8090
+      targetPort: internal
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -17,7 +22,8 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: "2"
 spec:
-  replicas: 1
+  # No replicas field: the HorizontalPodAutoscaler (api-autoscaler.yaml) owns the count,
+  # so Argo CD doesn't reset it to 1 on every sync.
   selector:
     matchLabels:
       app.kubernetes.io/name: api
@@ -40,13 +46,16 @@ spec:
               value: "Server=mysql;Port=3306;Database=spirit_tracker;User ID=tracker;Password=$(MYSQL_PASSWORD)"
             - { name: Kafka__BootstrapServers, value: "kafka:9092" }
             - { name: StatsService__BaseUrl, value: "http://stats:8081/" }
+            - { name: LoadGen__BaseUrl, value: "http://loadgen:8082/" }
             - name: WriteProtection__Key
               valueFrom: { secretKeyRef: { name: spirit-tracker-app, key: write-key, optional: true } }
           ports:
             - { name: http, containerPort: 8080 }
+            - { name: internal, containerPort: 8090 }
+          # Checked often so new replicas join the Service within seconds of being able to serve.
           readinessProbe:
             httpGet: { path: /readyz, port: http }
-            periodSeconds: 10
+            periodSeconds: 5
           livenessProbe:
             httpGet: { path: /healthz, port: http }
             initialDelaySeconds: 10
@@ -58,9 +67,11 @@ spec:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities: { drop: ["ALL"] }
+          # The autoscaler measures CPU as a percentage of the request, so the request is what
+          # one replica is "meant" to use. The limit caps a replica, so extra load needs more pods.
           resources:
-            requests: { cpu: 25m, memory: 96Mi }
-            limits: { memory: 256Mi }
+            requests: { cpu: 100m, memory: 96Mi }
+            limits: { cpu: 250m, memory: 256Mi }
       volumes:
         - name: tmp
           emptyDir: {}

@@ -39,6 +39,8 @@ body {
 .site-header { padding: 2rem 1.5rem 0.5rem; max-width: 1200px; margin: 0 auto; }
 .site-header h1 { margin: 0; font-size: 1.9rem; letter-spacing: -0.01em; }
 .tagline { margin: 0.25rem 0 0; color: var(--ink-muted); }
+.demo-link { margin: 0.6rem 0 0; font-size: 0.9rem; }
+.demo-link a { color: var(--accent); font-weight: 600; }
 main {
   max-width: 1200px; margin: 0 auto; padding: 1rem 1.5rem 2rem;
   display: grid; gap: 1.25rem; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));

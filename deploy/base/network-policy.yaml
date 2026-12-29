@@ -1,0 +1,22 @@
+# The API's public port is open to the tunnel, the Ingress controller and probes; its
+# internal port (8090, the load demo's CPU work) accepts only the load generator.
+# Enforced on k3s (built-in network policy controller) and on clusters with a policy
+# engine; elsewhere it's ignored and the Service port is simply not routed publicly.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: api
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: api
+  policyTypes: [Ingress]
+  ingress:
+    - ports:
+        - { port: 8080, protocol: TCP }
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: loadgen
+      ports:
+        - { port: 8090, protocol: TCP }

@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Live scaling demo · Spirit Island Tracker</title>
+  <meta name="description" content="Start a load test against this site's Kubernetes cluster and watch the autoscaler add and remove replicas live. Plus how the project is built: .NET, Kafka, MySQL, Kubernetes, Argo CD, Terraform, Playwright.">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="demo.css">
+  <script src="demo.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <p class="crumb"><a href="/">← Spirit Island Tracker</a></p>
+    <h1>Watch this site scale</h1>
+    <p class="tagline">
+      A live load test against the Kubernetes cluster serving this page. Start it, and the
+      autoscaler adds API replicas as CPU climbs, then removes them once the traffic stops.
+    </p>
+    <p class="platform" id="platform" data-testid="platform"></p>
+  </header>
+
+  <main>
+    <section class="card wide" aria-labelledby="run-heading">
+      <div class="run-bar">
+        <div>
+          <h2 id="run-heading">Load test</h2>
+          <p id="run-state" class="run-state" role="status" data-testid="run-state">Connecting…</p>
+        </div>
+        <button id="start" type="button" data-testid="start-load" disabled>Start a 3-minute load test</button>
+      </div>
+      <div id="phases" class="phases" data-testid="phases" aria-hidden="true"></div>
+      <p id="run-message" class="hint" role="alert" data-testid="run-message"></p>
+
+      <div class="tiles demo-tiles" data-testid="demo-tiles">
+        <div class="tile"><div class="value" id="t-replicas" data-testid="replicas">–</div><div class="label" id="t-replicas-label">Ready replicas</div></div>
+        <div class="tile"><div class="value" id="t-rps">–</div><div class="label" id="t-rps-label">Requests/s served</div></div>
+        <div class="tile"><div class="value" id="t-p95">–</div><div class="label">p95 latency</div></div>
+        <div class="tile"><div class="value" id="t-cpu">–</div><div class="label" id="t-cpu-label">CPU, % of request</div></div>
+        <div class="tile"><div class="value" id="t-failed">–</div><div class="label">Shed or failed/s</div></div>
+      </div>
+      <p id="cluster-note" class="note" hidden data-testid="cluster-note"></p>
+
+      <div class="charts">
+        <figure class="chart"><figcaption>Requests per second <span class="key"><i class="k-main"></i>served <i class="k-dash"></i>target</span></figcaption><svg id="chart-rps" viewBox="0 0 320 150" role="img" aria-label="Requests per second over the last six minutes"></svg></figure>
+        <figure class="chart"><figcaption>API replicas <span class="key"><i class="k-main"></i>ready <i class="k-dash"></i>wanted by the autoscaler</span></figcaption><svg id="chart-replicas" viewBox="0 0 320 150" role="img" aria-label="Ready and desired replicas over the last six minutes"></svg></figure>
+        <figure class="chart"><figcaption>CPU, % of request <span class="key"><i class="k-main"></i>average <i class="k-dash"></i>scaling target</span></figcaption><svg id="chart-cpu" viewBox="0 0 320 150" role="img" aria-label="Average CPU over the last six minutes"></svg></figure>
+        <figure class="chart"><figcaption>Latency, 95th percentile (ms)</figcaption><svg id="chart-latency" viewBox="0 0 320 150" role="img" aria-label="95th percentile latency over the last six minutes"></svg></figure>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="pods-heading">
+      <h2 id="pods-heading">API pods</h2>
+      <p class="hint">Live from the Kubernetes API. A pod gets traffic only once it's <strong>Ready</strong>. The bar is CPU against its 100m request (the line marks the 70% target).</p>
+      <ul id="pods" class="pods" data-testid="pods"></ul>
+    </section>
+
+    <section class="card" aria-labelledby="events-heading">
+      <h2 id="events-heading">Kubernetes events</h2>
+      <p class="hint">Scaling decisions and pod lifecycle, newest first.</p>
+      <ol id="events" class="events" data-testid="events"></ol>
+    </section>
+
+    <section class="card wide" aria-labelledby="watch-heading">
+      <h2 id="watch-heading">What you're watching</h2>
+      <ol class="steps">
+        <li><strong>Load.</strong> A separate load-generator service sends requests to the API, ramping from 3 to 30 per second. Each request does about 10 ms of CPU work (hashing) and touches no database, so the API pods are the only thing under strain.</li>
+        <li><strong>Measure.</strong> metrics-server reads each pod's CPU use from the kubelet about every 15 seconds.</li>
+        <li><strong>Decide.</strong> The HorizontalPodAutoscaler compares average CPU with its target: 70% of the 0.1 core each pod requests. Above that, it adds up to two pods every 15 seconds, to a maximum of six.</li>
+        <li><strong>Start.</strong> The Deployment creates the pods and the scheduler places them. A pod joins the Service only after its readiness probe passes (<code>/readyz</code>, which checks MySQL).</li>
+        <li><strong>Spread.</strong> A Kubernetes Service balances <em>connections</em>, not requests, so long-lived connections would stay stuck on the old pods. The load generator opens fresh connections every second, so new pods pick up traffic as soon as they're ready.</li>
+        <li><strong>Recover.</strong> When the test ends, CPU drops. The autoscaler waits a minute in case the load comes back, then removes pods one at a time, about every half minute, until one is left.</li>
+      </ol>
+      <p class="hint">
+        Each pod is capped at 0.25 core, so one pod can't absorb the peak on its own. Anyone can
+        start a test, one at a time: runs have a fixed length, at most 48 requests are in flight,
+        and the work endpoint listens on an internal port that the internet can't reach, locked
+        down further by a NetworkPolicy. The dashboard reads the cluster through a service
+        account that can only <em>read</em> pods, events, the autoscaler and metrics.
+      </p>
+    </section>
+
+    <section class="card wide" id="how-its-built" aria-labelledby="built-heading">
+      <h2 id="built-heading">How it's built</h2>
+      <p>
+        Spirit Island Tracker logs plays of the board game and shows win rates. The app is
+        deliberately small; the point is how it's built, tested, deployed and run.
+        Source: <a href="https://github.com/Phorbox/spirit-island-tracker">github.com/Phorbox/spirit-island-tracker</a>.
+      </p>
+
+      <div class="diagram-wrap">
+        <svg class="diagram" viewBox="0 0 920 320" role="img" aria-labelledby="diagram-title">
+          <title id="diagram-title">Architecture: browser to Cloudflare Tunnel to the API; the API writes to MySQL and relays events through Kafka to the stats service; the load generator calls the API's internal port and reads the Kubernetes API.</title>
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 z" class="arrowhead"/>
+            </marker>
+          </defs>
+          <g class="box"><rect x="10" y="120" width="150" height="56" rx="8"/><text x="85" y="143">Your browser</text><text class="sub" x="85" y="161">this page</text></g>
+          <g class="box"><rect x="195" y="120" width="150" height="56" rx="8"/><text x="270" y="143">Cloudflare Tunnel</text><text class="sub" x="270" y="161">HTTPS, no open ports</text></g>
+          <g class="box main"><rect x="380" y="106" width="150" height="84" rx="8"/><text x="455" y="133">API · .NET 10</text><text class="sub" x="455" y="152">1–6 replicas (HPA)</text><text class="sub" x="455" y="169">serves the site</text></g>
+          <g class="box"><rect x="600" y="22" width="140" height="56" rx="8"/><text x="670" y="45">MySQL</text><text class="sub" x="670" y="63">games + outbox</text></g>
+          <g class="box"><rect x="600" y="120" width="140" height="56" rx="8"/><text x="670" y="143">Kafka</text><text class="sub" x="670" y="161">games.events</text></g>
+          <g class="box"><rect x="770" y="120" width="140" height="56" rx="8"/><text x="840" y="143">Stats service</text><text class="sub" x="840" y="161">Kafka consumer</text></g>
+          <g class="box"><rect x="770" y="22" width="140" height="56" rx="8"/><text x="840" y="45">MySQL</text><text class="sub" x="840" y="63">spirit_stats</text></g>
+          <g class="box demo"><rect x="380" y="256" width="150" height="56" rx="8"/><text x="455" y="279">Load generator</text><text class="sub" x="455" y="297">this demo</text></g>
+          <g class="box"><rect x="600" y="256" width="170" height="56" rx="8"/><text x="685" y="279">Kubernetes API</text><text class="sub" x="685" y="297">pods, HPA, metrics</text></g>
+
+          <g class="links">
+            <line x1="160" y1="148" x2="193" y2="148"/>
+            <line x1="345" y1="148" x2="378" y2="148"/>
+            <line x1="530" y1="124" x2="598" y2="62"/>
+            <line x1="530" y1="152" x2="598" y2="152"/>
+            <line x1="740" y1="148" x2="768" y2="148"/>
+            <line x1="840" y1="120" x2="840" y2="80"/>
+            <path d="M505,190 V222 H840 V178"/>
+            <line x1="455" y1="256" x2="455" y2="192"/>
+            <line x1="530" y1="284" x2="598" y2="284"/>
+          </g>
+          <text class="label" x="548" y="86">writes</text>
+          <text class="label" x="565" y="144">outbox relay</text>
+          <text class="label" x="680" y="216">GET /stats</text>
+          <text class="label" x="462" y="242" text-anchor="start">:8090, internal only</text>
+          <text class="label" x="564" y="276">reads</text>
+        </svg>
+      </div>
+
+      <h3>From commit to this page</h3>
+      <ol class="pipeline">
+        <li><strong>Pull request.</strong> GitHub Actions builds with warnings as errors, runs the xUnit tests, renders every Kustomize overlay, validates every Terraform root, then starts the whole stack in Docker Compose and runs Playwright end-to-end tests against it.</li>
+        <li><strong>Merge.</strong> The deploy workflow builds four container images, pushes them to GitHub Container Registry, and commits the new image tags to the deployment overlays.</li>
+        <li><strong>Sync.</strong> Argo CD, inside the cluster, sees the commit. Database migrations and the Kafka topic setup run as Jobs, then the services roll out. GitHub never needs access to the home network.</li>
+        <li><strong>Serve.</strong> A Cloudflare Tunnel connects out from the cluster, so the site is public with no ports opened on the home router.</li>
+      </ol>
+
+      <h3>What each piece shows</h3>
+      <div class="tech">
+        <article>
+          <h4>.NET 10 services</h4>
+          <p>Three minimal-API services: the API (which also serves this site), a stats service, and the load generator. Dapper and MySqlConnector for data, background services for messaging.</p>
+        </article>
+        <article>
+          <h4>Kafka with a transactional outbox</h4>
+          <p>A game and its event are saved in one MySQL transaction. A relay publishes the event to Kafka, claiming rows with <code>FOR UPDATE SKIP LOCKED</code>, which is why the API can safely run six replicas. The stats service builds its own read model and handles duplicates.</p>
+        </article>
+        <article>
+          <h4>Kubernetes</h4>
+          <p>Kustomize base plus an overlay per target, the autoscaler above, readiness and liveness probes, non-root containers with read-only filesystems, a NetworkPolicy, and least-privilege RBAC for this dashboard.</p>
+        </article>
+        <article>
+          <h4>GitOps with Argo CD</h4>
+          <p>Git is the source of truth. Argo CD syncs automatically, prunes what was removed, and reverts manual changes.</p>
+        </article>
+        <article>
+          <h4>Terraform</h4>
+          <p>One provider-agnostic module installs Argo CD, the secrets and the app. A root module per target (Azure AKS, Amazon EKS, or any existing cluster such as this homelab) means switching providers is <code>terraform apply</code> in another folder.</p>
+        </article>
+        <article>
+          <h4>Testing</h4>
+          <p>xUnit tests cover validation, the event format, the load profile and the Kubernetes parsing behind this page. Playwright tests run in CI and against the live site.</p>
+        </article>
+      </div>
+
+      <p class="hint">
+        Worth reading in the repo:
+        <a href="https://github.com/Phorbox/spirit-island-tracker/blob/main/deploy/base/api-autoscaler.yaml">the autoscaler</a>,
+        <a href="https://github.com/Phorbox/spirit-island-tracker/tree/main/src/SpiritTracker.LoadGen">the load generator</a>,
+        <a href="https://github.com/Phorbox/spirit-island-tracker/blob/main/src/SpiritTracker.Api/Events/OutboxRelay.cs">the outbox relay</a>,
+        <a href="https://github.com/Phorbox/spirit-island-tracker/tree/main/infra">the Terraform</a> and
+        <a href="https://github.com/Phorbox/spirit-island-tracker/tree/main/.github/workflows">the CI/CD workflows</a>.
+      </p>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    A fan-made tracker for the board game Spirit Island. Not affiliated with Greater Than Games.
+  </footer>
+</body>
+</html>

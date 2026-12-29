@@ -11,6 +11,9 @@ resources:
   - kafka.yaml
   - jobs.yaml
   - api.yaml
+  - api-autoscaler.yaml
+  - network-policy.yaml
   - stats.yaml
+  - loadgen.yaml
 # Public access is chosen per overlay: components/cloudflare-tunnel (homelab), or an
 # Ingress (overlays/aks, overlays/eks). overlays/local has none; use port-forward.

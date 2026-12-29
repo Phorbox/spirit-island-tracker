@@ -20,12 +20,22 @@ patches:
   target:
     kind: Ingress
     name: spirit-tracker
+- patch: |-
+    - op: add
+      path: /spec/template/spec/containers/0/env/-
+      value: { name: Cluster__Platform, value: "a single-node k3s VM on a Proxmox server at home" }
+  target:
+    kind: Deployment
+    name: loadgen
 images:
 - name: ghcr.io/phorbox/spirit-tracker-api
   newName: ghcr.io/phorbox/spirit-tracker-api
   newTag: sha-448f8e8d106b
 - name: ghcr.io/phorbox/spirit-tracker-db-migrate
   newName: ghcr.io/phorbox/spirit-tracker-db-migrate
+  newTag: sha-448f8e8d106b
+- name: ghcr.io/phorbox/spirit-tracker-loadgen
+  newName: ghcr.io/phorbox/spirit-tracker-loadgen
   newTag: sha-448f8e8d106b
 - name: ghcr.io/phorbox/spirit-tracker-stats
   newName: ghcr.io/phorbox/spirit-tracker-stats

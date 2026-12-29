@@ -34,6 +34,9 @@ jobs:
           - image: spirit-tracker-stats
             dockerfile: src/SpiritTracker.Stats/Dockerfile
             context: .
+          - image: spirit-tracker-loadgen
+            dockerfile: src/SpiritTracker.LoadGen/Dockerfile
+            context: .
           - image: spirit-tracker-db-migrate
             dockerfile: db/Dockerfile
             context: db
@@ -86,7 +89,7 @@ jobs:
           tag="${{ needs.publish.outputs.tag }}"
           for overlay in homelab aks eks; do
             pushd "deploy/overlays/${overlay}" > /dev/null
-            for image in spirit-tracker-api spirit-tracker-stats spirit-tracker-db-migrate; do
+            for image in spirit-tracker-api spirit-tracker-stats spirit-tracker-loadgen spirit-tracker-db-migrate; do
               kustomize edit set image "ghcr.io/${owner}/${image}=ghcr.io/${owner}/${image}:${tag}"
             done
             popd > /dev/null

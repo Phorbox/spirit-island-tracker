@@ -2,7 +2,7 @@
 #
 #   docker compose build
 #   docker build -t spirit-tracker-db-migrate:local db
-#   kind load docker-image spirit-tracker-api:local spirit-tracker-stats:local spirit-tracker-db-migrate:local
+#   kind load docker-image spirit-tracker-api:local spirit-tracker-stats:local spirit-tracker-loadgen:local spirit-tracker-db-migrate:local
 #
 # No public access; reach the app with
 #   kubectl -n spirit-tracker port-forward svc/api 8080:8080
@@ -16,6 +16,9 @@ images:
   newTag: local
 - name: ghcr.io/phorbox/spirit-tracker-db-migrate
   newName: spirit-tracker-db-migrate
+  newTag: local
+- name: ghcr.io/phorbox/spirit-tracker-loadgen
+  newName: spirit-tracker-loadgen
   newTag: local
 - name: ghcr.io/phorbox/spirit-tracker-stats
   newName: spirit-tracker-stats

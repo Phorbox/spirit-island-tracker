@@ -20,6 +20,13 @@ patches:
   target:
     kind: Ingress
     name: spirit-tracker
+- patch: |-
+    - op: add
+      path: /spec/template/spec/containers/0/env/-
+      value: { name: Cluster__Platform, value: "Azure Kubernetes Service" }
+  target:
+    kind: Deployment
+    name: loadgen
 # CI updates these tags after each build on main (see .github/workflows/deploy.yml).
 images:
 - name: ghcr.io/phorbox/spirit-tracker-api
@@ -27,6 +34,9 @@ images:
   newTag: sha-448f8e8d106b
 - name: ghcr.io/phorbox/spirit-tracker-db-migrate
   newName: ghcr.io/phorbox/spirit-tracker-db-migrate
+  newTag: sha-448f8e8d106b
+- name: ghcr.io/phorbox/spirit-tracker-loadgen
+  newName: ghcr.io/phorbox/spirit-tracker-loadgen
   newTag: sha-448f8e8d106b
 - name: ghcr.io/phorbox/spirit-tracker-stats
   newName: ghcr.io/phorbox/spirit-tracker-stats

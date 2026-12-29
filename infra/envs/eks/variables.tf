@@ -14,6 +14,12 @@ variable "kubernetes_version" {
   default = "1.34"
 }
 
+variable "metrics_server_chart_version" {
+  description = "metrics-server Helm chart (CPU metrics for the API's autoscaler)."
+  type        = string
+  default     = "3.14.0"
+}
+
 variable "target_revision" {
   description = "Branch, tag or commit Argo CD follows."
   type        = string

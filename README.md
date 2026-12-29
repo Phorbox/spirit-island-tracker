@@ -4,8 +4,12 @@ A small web app for logging plays of the board game *Spirit Island* and seeing h
 win rate by spirit, by adversary and level, and by player count.
 
 It is also a portfolio project. The app is deliberately simple so the interesting part is
-how it's built and run: .NET, MySQL, Docker, and (in later steps) Kafka, Playwright,
-GitHub Actions, Kubernetes (k3s) and Argo CD on a home Proxmox server.
+how it's built and run: .NET, MySQL, Docker, Kafka, Playwright, GitHub Actions, Kubernetes
+(k3s) and Argo CD on a home Proxmox server, and Terraform for AKS and EKS.
+
+**Live:** <https://spirit.phorbox.dev>. The [scaling demo](https://spirit.phorbox.dev/demo)
+runs a load test against the cluster and shows the autoscaler adding and removing API
+replicas in real time, with a "how it's built" tour underneath.
 
 ![Screenshot](docs/screenshot.png)
 
@@ -101,10 +105,12 @@ docker compose start stats
 |---|---|
 | `src/SpiritTracker.Api/` | ASP.NET Core minimal API (.NET 10) using Dapper + MySqlConnector. Owns games, writes events to the outbox and relays them to Kafka. Also serves the web UI from `wwwroot/`. |
 | `src/SpiritTracker.Stats/` | Stats service: Kafka consumer (Confluent.Kafka) that builds its own read model in MySQL and serves `GET /stats`. |
+| `src/SpiritTracker.LoadGen/` | Load generator behind the `/demo` page: runs a fixed 3-minute load test against the API's internal port, and reads pods, the autoscaler, metrics and events from the Kubernetes API (read-only RBAC). |
 | `src/SpiritTracker.Contracts/` | Event and stats types shared by both services. |
 | `src/SpiritTracker.Api/wwwroot/` | Plain HTML/CSS/JS front end. No build step. Elements carry `data-testid` attributes for Playwright. |
 | `db/init/` | API schema, reference data, outbox table, and the stats service's database and user. Runs on MySQL's first start. |
 | `tests/SpiritTracker.Api.Tests/` | xUnit tests for game validation and the event format. |
+| `tests/SpiritTracker.LoadGen.Tests/` | xUnit tests for the load profile, traffic stats and Kubernetes API parsing. |
 | `e2e/` | Playwright end-to-end tests (TypeScript). |
 | `docker-compose.yml` | MySQL 8.4, Kafka 4.4 (KRaft, one broker), a topic-setup job, the API and the stats service, with memory limits sized for a shared home server. |
 | `.github/workflows/ci.yml` | CI: build, unit tests, then the full stack with Playwright. |
@@ -124,6 +130,8 @@ docker compose start stats
 | POST | `/api/games` | Log a game (validated; returns 400 with field errors; 401 without the write key when one is set) |
 | DELETE | `/api/games/{id}` | Delete a game |
 | GET | `/api/stats` | Summary, by spirit, by adversary and level, by player count (from the stats service) |
+| GET | `/api/demo/status` | Load demo: run state, traffic, pods, autoscaler, events and a 6-minute history (from the load generator) |
+| POST | `/api/demo/runs` | Start a load test (409 if one is running or just finished) |
 | GET | `/healthz`, `/readyz` | Liveness, and readiness (checks the database) for Kubernetes probes |
 
 Example:
@@ -185,7 +193,9 @@ deleting games needs the key (sent as the `X-Write-Key` header; the UI asks for 
 4. Provider-independent deployment: Terraform builds an AKS or EKS cluster (or uses an
    existing one) and installs Argo CD and the app; switching is `terraform apply` in another
    folder ([infra/README.md](infra/README.md))
-5. A "How it's built" page and a demo write-up
+5. ✅ A live scaling demo and "how it's built" page ([/demo](https://spirit.phorbox.dev/demo)): a
+   HorizontalPodAutoscaler on the API, a load generator service, and a dashboard fed by the
+   Kubernetes API
 
 ---
 
