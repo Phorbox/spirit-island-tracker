@@ -1,0 +1,34 @@
+# Scales the API between 1 and 6 replicas on CPU. metrics-server supplies the numbers
+# (k3s and AKS include it; infra/envs/eks installs it on EKS).
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: api
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: api
+  minReplicas: 1
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70   # % of each pod's 100m request
+  behavior:
+    # React at once to rising load, up to 2 pods every 15 s.
+    scaleUp:
+      stabilizationWindowSeconds: 0
+      policies:
+        - { type: Pods, value: 2, periodSeconds: 15 }
+    # Wait a minute after load drops, then remove one pod every 20 s. (The default waits
+    # five minutes; shorter here so a demo visitor sees the scale-down.)
+    scaleDown:
+      stabilizationWindowSeconds: 60
+      policies:
+        - { type: Pods, value: 1, periodSeconds: 20 }

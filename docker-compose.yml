@@ -94,6 +94,8 @@ services:
       ConnectionStrings__TrackerDb: "Server=mysql;Port=3306;Database=spirit_tracker;User ID=tracker;Password=${MYSQL_PASSWORD}"
       Kafka__BootstrapServers: kafka:9092
       StatsService__BaseUrl: http://stats:8081/
+      LoadGen__BaseUrl: http://loadgen:8082/
+    # 8090 (/internal/work for the load demo) stays on the Compose network: not published.
     ports:
       - "8080:8080"
     mem_limit: 256m
@@ -115,6 +117,20 @@ services:
     ports:
       - "127.0.0.1:8081:8081"
     mem_limit: 256m
+
+  # Load generator for the /demo page. Under Compose there's no autoscaler to watch,
+  # so the dashboard shows the traffic only.
+  loadgen:
+    build:
+      context: .
+      dockerfile: src/SpiritTracker.LoadGen/Dockerfile
+    image: spirit-tracker-loadgen:local
+    restart: unless-stopped
+    environment:
+      LoadTest__TargetUrl: http://api:8090/internal/work
+    ports:
+      - "127.0.0.1:8082:8082"
+    mem_limit: 192m
 
 volumes:
   mysql-data:

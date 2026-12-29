@@ -1,4 +1,5 @@
 using SpiritTracker.Api.Data;
+using SpiritTracker.Api.Demo;
 using SpiritTracker.Api.Events;
 using SpiritTracker.Api.Games;
 using SpiritTracker.Api.Stats;
@@ -19,6 +20,15 @@ var statsUrl = builder.Configuration["StatsService:BaseUrl"] ?? "http://localhos
 builder.Services.AddHttpClient<StatsClient>(c =>
 {
     c.BaseAddress = new Uri(statsUrl.EndsWith('/') ? statsUrl : statsUrl + "/");
+    c.Timeout = TimeSpan.FromSeconds(5);
+});
+
+// The /demo page's data comes from the load generator service (not set: the demo is off).
+var loadGenUrl = builder.Configuration["LoadGen:BaseUrl"];
+builder.Services.AddHttpClient<LoadGenClient>(c =>
+{
+    if (!string.IsNullOrWhiteSpace(loadGenUrl))
+        c.BaseAddress = new Uri(loadGenUrl.EndsWith('/') ? loadGenUrl : loadGenUrl + "/");
     c.Timeout = TimeSpan.FromSeconds(5);
 });
 
@@ -44,6 +54,7 @@ app.MapGet("/readyz", async (DbConnectionFactory db, CancellationToken ct) =>
 });
 
 app.MapGameEndpoints();
+app.MapDemoEndpoints();
 app.MapGet("/api/stats", async (StatsClient stats, ILogger<StatsClient> logger, CancellationToken ct) =>
 {
     try

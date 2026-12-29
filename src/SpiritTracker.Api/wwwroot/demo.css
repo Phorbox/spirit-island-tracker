@@ -1,0 +1,107 @@
+/* The /demo page. Builds on styles.css (colours, cards, tiles). */
+:root {
+  --warn: #a8741a;
+  --info: #3c6e9e;
+  --chart-grid: var(--line);
+}
+@media (prefers-color-scheme: dark) {
+  :root { --warn: #e0b45c; --info: #8bb7e0; }
+}
+
+a { color: var(--accent); }
+.crumb { margin: 0 0 0.5rem; font-size: 0.9rem; }
+.crumb a { text-decoration: none; }
+.site-header .tagline { max-width: 62ch; }
+.platform { margin: 0.5rem 0 0; font-size: 0.85rem; color: var(--ink-muted); min-height: 1.2em; }
+code { font-size: 0.88em; background: var(--bar-track); padding: 0.05em 0.3em; border-radius: 4px; }
+
+/* Run controls and progress */
+.run-bar { display: flex; flex-wrap: wrap; gap: 1rem; justify-content: space-between; align-items: flex-start; }
+.run-bar h2 { margin-bottom: 0.25rem; }
+.run-state { margin: 0; font-weight: 500; }
+.run-state .dot { display: inline-block; width: 0.6em; height: 0.6em; border-radius: 50%; margin-right: 0.4em; background: var(--ink-muted); vertical-align: 0.05em; }
+.run-state.running .dot { background: var(--bad); animation: pulse 1.2s infinite; }
+.run-state.cooldown .dot { background: var(--warn); }
+.run-state.idle .dot { background: var(--good); }
+@keyframes pulse { 50% { opacity: 0.3; } }
+#start { font-size: 1rem; padding: 0.7rem 1.3rem; }
+#start:disabled { cursor: not-allowed; }
+
+.phases { display: flex; gap: 3px; margin: 1rem 0 0.25rem; }
+.phase { position: relative; height: 26px; background: var(--bar-track); border-radius: 4px; overflow: hidden; font-size: 0.75rem; }
+.phase .fill { position: absolute; inset: 0 auto 0 0; background: var(--accent); opacity: 0.35; transition: width 1.8s linear; }
+.phase .name { position: relative; display: block; padding: 0.3rem 0.5rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.phase.current .name { font-weight: 700; }
+#run-message { min-height: 1.3em; margin: 0.25rem 0 0.75rem; font-size: 0.9rem; }
+#run-message.error { color: var(--bad); }
+
+.demo-tiles .tile .value { font-size: 1.8rem; }
+.demo-tiles .tile .label { line-height: 1.3; }
+.note { border-left: 3px solid var(--info); padding: 0.4rem 0.75rem; margin: 1rem 0 0; color: var(--ink-muted); font-size: 0.9rem; }
+
+/* Charts */
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem 1.5rem; margin-top: 1.25rem; }
+.chart { margin: 0; }
+.chart figcaption { font-size: 0.85rem; font-weight: 600; margin-bottom: 0.25rem; display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; justify-content: space-between; }
+.chart .key { font-weight: 400; color: var(--ink-muted); font-size: 0.78rem; }
+.key i { display: inline-block; width: 14px; height: 0; border-top: 2px solid var(--accent); vertical-align: middle; margin: 0 0.25rem 0 0.4rem; }
+.key i.k-dash { border-top: 2px dashed var(--ink-muted); }
+.chart svg { width: 100%; height: auto; display: block; overflow: visible; }
+.chart .grid { stroke: var(--chart-grid); stroke-width: 1; }
+.chart .axis { fill: var(--ink-muted); font-size: 9px; font-family: inherit; }
+.chart .run-span { fill: var(--accent); opacity: 0.08; }
+.chart .s-main { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+.chart .s-area { fill: var(--accent); opacity: 0.12; stroke: none; }
+.chart .s-dash { fill: none; stroke: var(--ink-muted); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.chart .s-bad { fill: none; stroke: var(--bad); stroke-width: 1.5; }
+
+/* Pods */
+.pods { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.6rem; }
+.pod { border: 1px solid var(--line); border-left-width: 4px; border-radius: 8px; padding: 0.5rem 0.6rem; font-size: 0.8rem; transition: opacity 0.4s; }
+.pod.new { animation: pod-in 0.6s ease-out; }
+@keyframes pod-in { from { transform: scale(0.85); opacity: 0; } }
+.pod.s-ready { border-left-color: var(--good); }
+.pod.s-starting { border-left-color: var(--warn); }
+.pod.s-leaving { border-left-color: var(--ink-muted); opacity: 0.55; }
+.pod.s-bad { border-left-color: var(--bad); }
+.pod-top { display: flex; justify-content: space-between; gap: 0.4rem; align-items: baseline; }
+.pod-name { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip { font-size: 0.7rem; font-weight: 700; white-space: nowrap; }
+.s-ready .chip { color: var(--good); }
+.s-starting .chip { color: var(--warn); }
+.s-bad .chip { color: var(--bad); }
+.s-leaving .chip { color: var(--ink-muted); }
+.meter { position: relative; height: 6px; background: var(--bar-track); border-radius: 3px; margin: 0.45rem 0 0.35rem; overflow: hidden; }
+.meter .fill { position: absolute; inset: 0 auto 0 0; background: var(--bar); transition: width 1.5s ease; }
+.meter .fill.hot { background: var(--bad); }
+.meter .target { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ink); opacity: 0.5; }
+.pod-meta { color: var(--ink-muted); font-variant-numeric: tabular-nums; line-height: 1.35; }
+
+/* Events */
+.events { list-style: none; margin: 0; padding: 0; max-height: 360px; overflow-y: auto; font-size: 0.82rem; }
+.events li { padding: 0.4rem 0; border-bottom: 1px solid var(--line); display: grid; grid-template-columns: 4.2em 1fr; gap: 0 0.6rem; }
+.events time { color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+.events .what { font-weight: 600; }
+.events .what .kind { font-weight: 400; color: var(--ink-muted); }
+.events .msg { grid-column: 2; color: var(--ink-muted); word-break: break-word; }
+.events li.Warning .what { color: var(--bad); }
+.events li.empty { display: block; border: 0; }
+.pods .empty { grid-column: 1 / -1; }
+
+/* Explanations */
+.steps, .pipeline { padding-left: 1.3rem; margin: 0 0 1rem; }
+.steps li, .pipeline li { margin-bottom: 0.5rem; max-width: 90ch; }
+.diagram-wrap { overflow-x: auto; margin: 1rem 0 0.5rem; }
+.diagram { min-width: 680px; width: 100%; height: auto; display: block; }
+.diagram .box rect { fill: var(--bg); stroke: var(--line); stroke-width: 1.5; }
+.diagram .box.main rect { stroke: var(--accent); stroke-width: 2.5; }
+.diagram .box.demo rect { stroke: var(--accent); stroke-dasharray: 5 4; }
+.diagram text { fill: var(--ink); font-size: 14px; font-weight: 600; text-anchor: middle; font-family: inherit; }
+.diagram text.sub { font-size: 11.5px; font-weight: 400; fill: var(--ink-muted); }
+.diagram text.label { font-size: 11px; font-weight: 400; fill: var(--ink-muted); }
+.diagram .links line, .diagram .links path { stroke: var(--ink-muted); stroke-width: 1.5; fill: none; marker-end: url(#arrow); }
+.diagram .arrowhead { fill: var(--ink-muted); }
+.tech { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 0.75rem; margin-bottom: 1rem; }
+.tech article { border: 1px solid var(--line); border-radius: 8px; padding: 0.75rem 0.9rem; }
+.tech h4 { margin: 0 0 0.35rem; font-size: 0.95rem; }
+.tech p { margin: 0; font-size: 0.88rem; color: var(--ink-muted); }

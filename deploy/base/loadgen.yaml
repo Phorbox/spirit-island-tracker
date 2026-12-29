@@ -1,0 +1,98 @@
+# The load generator behind the /demo page. One replica (its run state is in memory),
+# outside the API deployment so autoscaling never moves it. It reads the cluster through
+# a service account that can only *read* pods, events, the autoscaler and pod metrics in
+# this namespace.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: loadgen
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: loadgen-read
+rules:
+  - apiGroups: [""]
+    resources: [pods, events]
+    verbs: [get, list]
+  - apiGroups: [autoscaling]
+    resources: [horizontalpodautoscalers]
+    verbs: [get]
+  - apiGroups: [metrics.k8s.io]
+    resources: [pods]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: loadgen-read
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: loadgen-read
+subjects:
+  - kind: ServiceAccount
+    name: loadgen
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: loadgen
+spec:
+  selector:
+    app.kubernetes.io/name: loadgen
+  ports:
+    - name: http
+      port: 8082
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: loadgen
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: loadgen
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: loadgen
+    spec:
+      serviceAccountName: loadgen
+      imagePullSecrets:
+        - name: ghcr-pull
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: loadgen
+          image: ghcr.io/phorbox/spirit-tracker-loadgen:latest
+          env:
+            - { name: LoadTest__TargetUrl, value: "http://api:8090/internal/work" }
+          ports:
+            - { name: http, containerPort: 8082 }
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          resources:
+            requests: { cpu: 25m, memory: 64Mi }
+            limits: { memory: 192Mi }
+      volumes:
+        - name: tmp
+          emptyDir: {}
