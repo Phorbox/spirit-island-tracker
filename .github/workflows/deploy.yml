@@ -22,7 +22,7 @@ jobs:
   publish:
     name: Build and push images
     if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     outputs:
       tag: ${{ steps.vars.outputs.tag }}
     strategy:
@@ -75,7 +75,7 @@ jobs:
   release:
     name: Point the deployment overlays at the new images
     needs: publish
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v5
         with:
