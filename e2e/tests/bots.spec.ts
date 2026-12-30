@@ -33,6 +33,41 @@ test.describe("bot lab page", () => {
     expect(res.status()).toBe(settings.writeKeyRequired ? 401 : 400);
   });
 
+  test("live reports are validated", async ({ request }) => {
+    const settings = await (await request.get("/api/settings")).json();
+    const res = await request.put("/api/bots/live/bad key", { data: { status: "paused" } });
+    expect(res.status()).toBe(settings.writeKeyRequired ? 401 : 400);
+  });
+
+  // Writes data, so only against a local stack.
+  test("a running bot shows in Live now and updates", async ({ page, request }) => {
+    test.skip(!isLocal, "only reports to a local stack");
+    const settings = await (await request.get("/api/settings")).json();
+    test.skip(settings.writeKeyRequired, "local stack has a write key");
+
+    const key = `e2e-${Date.now()}`;
+    const report = (attempts: number) => request.put(`/api/bots/live/${key}-w0`, {
+      data: {
+        sessionKey: key, label: "E2E worker", status: "running", startedAt: new Date().toISOString(),
+        state: {
+          bot: "random-rewind", botTitle: "E2E rewind", botVersion: "v1", spirits: ["RiverSurgesInSunlight"], boards: ["A"], seed: 1,
+          attempts, losses: attempts, ratePerSec: 9.5, depth: 2, best: { turns: 6, fear: 8, blight: 9 },
+          last: { result: "LoseTooMuchBlight", turns: 5, fear: 2, rewoundToTurn: 4, rewoundToChoice: 37 },
+          recent: [{ t: 5, f: 1 }, { t: 6, f: 8 }],
+        },
+      },
+    });
+    expect((await report(10)).status()).toBe(204);
+
+    await page.goto("/bots");
+    const worker = page.getByTestId("live-worker").filter({ hasText: "E2E worker" });
+    await expect(worker).toContainText("10");
+    await expect(worker).toContainText("rewound to turn 4");
+
+    expect((await report(4321)).status()).toBe(204);
+    await expect(worker).toContainText("4,321", { timeout: 10_000 });
+  });
+
   // Writes data, so only against a local stack.
   test("an uploaded run shows up with its games", async ({ page, request }) => {
     test.skip(!isLocal, "only uploads to a local stack");

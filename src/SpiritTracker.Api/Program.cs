@@ -11,6 +11,7 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<DbConnectionFactory>();
 builder.Services.AddScoped<GameRepository>();
 builder.Services.AddScoped<BotRepository>();
+builder.Services.AddScoped<BotLiveRepository>();
 builder.Services.AddProblemDetails();
 
 // Events: written to the outbox with each change, relayed to Kafka in the background.

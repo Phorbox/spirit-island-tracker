@@ -22,6 +22,14 @@
   </header>
 
   <main>
+    <section class="card wide" aria-labelledby="live-heading" data-testid="live">
+      <div class="bar">
+        <h2 id="live-heading"><span class="live-dot" id="live-dot" aria-hidden="true"></span>Live now</h2>
+        <span class="hint" id="live-updated" role="status"></span>
+      </div>
+      <div id="live-body" aria-live="polite"><p class="hint">Checking for running bots…</p></div>
+    </section>
+
     <section class="card wide" aria-labelledby="overview-heading">
       <div class="bar">
         <h2 id="overview-heading">Overview</h2>

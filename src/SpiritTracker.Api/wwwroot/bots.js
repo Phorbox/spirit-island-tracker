@@ -197,4 +197,125 @@ function sparkline(timeline) {
     <path class="fear" d="${path("fear")}"/><path class="blight" d="${path("blight")}"/></svg>`;
 }
 
+// ---- Live now: runs in progress, polled every 2 seconds while the tab is visible.
+
+const LIVE_POLL_MS = 2000;
+const STALE_AFTER_S = 20;
+let liveTimer = null;
+
+const int = (n) => (n == null ? "–" : Math.round(n).toLocaleString());
+const resultLabel = (r) => (r ?? "").replace(/^(Lose|Win)/, "").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
+
+function elapsed(fromIso) {
+  const s = Math.max(0, (Date.now() - new Date(fromIso).getTime()) / 1000);
+  if (s < 90) return `${Math.round(s)}s`;
+  const m = Math.floor(s / 60);
+  return m < 90 ? `${m}m` : `${Math.floor(m / 60)}h ${m % 60}m`;
+}
+
+async function pollLive() {
+  clearTimeout(liveTimer);
+  try {
+    const res = await fetch("/api/bots/live?minutes=60", { cache: "no-store" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    renderLive(await res.json());
+    $("live-updated").textContent = `Updated ${new Date().toLocaleTimeString()}`;
+  } catch (err) {
+    $("live-updated").textContent = `Couldn't reach the live feed (${err.message}); retrying.`;
+  }
+  if (!document.hidden) liveTimer = setTimeout(pollLive, LIVE_POLL_MS);
+}
+
+document.addEventListener("visibilitychange", () => { if (!document.hidden) pollLive(); });
+
+function workerStatus(w) {
+  if (w.status === "running" && w.secondsSinceUpdate > STALE_AFTER_S) return "stale";
+  return w.status;
+}
+
+function renderLive(runs) {
+  const running = runs.filter((w) => workerStatus(w) === "running");
+  $("live-dot").classList.toggle("on", running.length > 0);
+  if (!runs.length) {
+    $("live-body").innerHTML = `<p class="empty">No bots are running right now. Runs from the last hour show here while they play.</p>`;
+    return;
+  }
+
+  const sessions = new Map();
+  for (const w of runs) {
+    if (!sessions.has(w.sessionKey)) sessions.set(w.sessionKey, []);
+    sessions.get(w.sessionKey).push(w);
+  }
+  $("live-body").innerHTML = [...sessions.values()].map(renderSession).join("");
+}
+
+function renderSession(workers) {
+  const s = workers[0].state;
+  const live = workers.filter((w) => workerStatus(w) === "running");
+  const sum = (k) => workers.reduce((t, w) => t + (w.state[k] ?? 0), 0);
+  const winner = workers.find((w) => w.status === "won");
+  const best = workers.map((w) => w.state.best).filter(Boolean)
+    .sort((a, b) => b.turns - a.turns || (b.fear ?? 0) - (a.fear ?? 0))[0];
+  const setup = `${(s.spirits ?? []).map(spiritName).join(" + ")} · board ${(s.boards ?? []).join(",")}` +
+    (s.adversary ? ` · ${spiritName(s.adversary)} ${s.adversaryLevel ?? 0}` : "") + (s.seed != null ? ` · game seed ${s.seed}` : "");
+  const status = winner
+    ? `<span class="pill won">Won by ${esc(winner.label)}</span>`
+    : live.length ? `<span class="pill running">${live.length} running</span>` : `<span class="pill">finished</span>`;
+
+  return `<div class="session" data-testid="live-session">
+    <div class="session-head">
+      <h3>${esc(s.botTitle ?? s.bot ?? "Bot")} <span class="hint">${esc(s.botVersion ?? "")}</span></h3>
+      ${status}
+      <span class="hint">${esc(setup)}</span>
+    </div>
+    <div class="session-head">
+      <span class="stat"><strong>${int(sum("attempts"))}</strong> attempts</span>
+      <span class="stat"><strong>${int(sum("losses"))}</strong> losses</span>
+      <span class="stat"><strong>${num(live.reduce((t, w) => t + (w.state.ratePerSec ?? 0), 0))}</strong> attempts/s</span>
+      <span class="stat">best: <strong>${best ? `${best.turns} turns, fear ${best.fear ?? "–"}` : "–"}</strong></span>
+      <span class="stat">running for <strong>${elapsed(workers.reduce((a, w) => (w.startedAt < a ? w.startedAt : a), workers[0].startedAt))}</strong></span>
+    </div>
+    <div class="workers">${workers.map(renderWorker).join("")}</div>
+  </div>`;
+}
+
+function renderWorker(w) {
+  const s = w.state, st = workerStatus(w);
+  const last = s.last;
+  const pill = { running: "running", won: "won", stale: "not reporting", stopped: "stopped", finished: "finished" }[st] ?? st;
+  const doing = st === "won"
+    ? `Won: ${esc(resultLabel(s.win?.result))} on turn ${s.win?.turns}, after ${int(s.losses)} losses.`
+    : last
+      ? `Last try: rewound to turn ${last.rewoundToTurn ?? "–"} (choice ${int(last.rewoundToChoice)}), ` +
+        `then ${last.win ? "won" : `lost to ${esc(resultLabel(last.result))}`} on turn ${last.turns}, fear ${last.fear ?? "–"}.`
+      : "Starting…";
+  return `<article class="worker ${st === "won" ? "won" : ""}" data-testid="live-worker">
+    <div class="worker-head"><strong>${esc(w.label)}</strong><span class="pill ${st}">${pill}</span></div>
+    <dl>
+      <dt>Attempts</dt><dd>${int(s.attempts)} <span class="hint">(${num(s.ratePerSec)}/s)</span></dd>
+      <dt>Losses</dt><dd>${int(s.losses)}${s.incomplete ? ` <span class="hint">+${int(s.incomplete)} stalled</span>` : ""}</dd>
+      <dt>Best</dt><dd>${s.best ? `${s.best.turns} turns · fear ${s.best.fear ?? "–"} · blight ${s.best.blight ?? "–"}` : "–"}</dd>
+      <dt>Rewinding</dt><dd>${s.depth != null ? `last ${s.depth} turn${s.depth === 1 ? "" : "s"}` : "–"}</dd>
+    </dl>
+    <p class="doing">${doing}</p>
+    ${strip(s.recent)}
+  </article>`;
+}
+
+// The last attempts, oldest on the left: bar height = turns survived, opacity = fear generated.
+function strip(recent) {
+  if (!Array.isArray(recent) || !recent.length) return "";
+  const W = 240, H = 34, n = recent.length, bw = W / Math.max(n, 30);
+  const maxT = Math.max(6, ...recent.map((r) => r.t ?? 0));
+  const maxF = Math.max(1, ...recent.map((r) => r.f ?? 0));
+  const bars = recent.map((r, i) => {
+    const h = Math.max(1, ((r.t ?? 0) / maxT) * (H - 2));
+    const o = (0.3 + 0.7 * ((r.f ?? 0) / maxF)).toFixed(2);
+    return `<rect x="${(i * bw).toFixed(1)}" y="${(H - h).toFixed(1)}" width="${Math.max(1, bw - 1).toFixed(1)}" height="${h.toFixed(1)}" opacity="${o}"${r.w ? ' style="fill:var(--good)"' : ""}><title>${r.t} turns, fear ${r.f}</title></rect>`;
+  }).join("");
+  return `<svg class="strip" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Turns survived in the last ${n} attempts">
+    <line class="baseline" x1="0" x2="${W}" y1="${H - 0.5}" y2="${H - 0.5}"/>${bars}</svg>`;
+}
+
 load();
+pollLive();

@@ -31,6 +31,19 @@ public static class BotEndpoints
             })
             .AddEndpointFilter<WriteKeyFilter>();
 
+        // Runs in progress: runners report every few seconds; the page polls this.
+        bots.MapGet("/live", (BotLiveRepository repo, CancellationToken ct, int minutes = 15) =>
+            repo.GetRecentAsync(Math.Clamp(minutes, 1, 24 * 60), ct));
+
+        bots.MapPut("/live/{runKey}", async (string runKey, BotLiveReport report, BotLiveRepository repo, CancellationToken ct) =>
+            {
+                var errors = BotLiveValidator.Validate(runKey, report);
+                if (errors.Count > 0) return Results.ValidationProblem(errors);
+                await repo.UpsertAsync(runKey, report, ct);
+                return Results.NoContent();
+            })
+            .AddEndpointFilter<WriteKeyFilter>();
+
         return app;
     }
 }
