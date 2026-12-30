@@ -1,0 +1,29 @@
+/* The /bots page. Builds on styles.css. */
+a { color: var(--accent); }
+.crumb { margin: 0 0 0.5rem; font-size: 0.9rem; }
+.crumb a { text-decoration: none; }
+.site-header .tagline { max-width: 70ch; }
+.bar { display: flex; flex-wrap: wrap; gap: 0.75rem; justify-content: space-between; align-items: flex-end; margin-bottom: 0.5rem; }
+.bar h2 { margin: 0; }
+.filter { flex-direction: row; align-items: center; gap: 0.5rem; }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem 1.5rem; }
+.chart { margin: 0; }
+.chart figcaption { font-size: 0.85rem; font-weight: 600; margin-bottom: 0.25rem; }
+.chart svg { width: 100%; height: auto; display: block; overflow: visible; }
+.chart .grid { stroke: var(--line); stroke-width: 1; }
+.chart .axis { fill: var(--ink-muted); font-size: 9px; font-family: inherit; }
+.chart .line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+.chart .dot { fill: var(--accent); }
+.chart .version { stroke: var(--ink-muted); stroke-dasharray: 3 3; stroke-width: 1; }
+.chart .version-label { fill: var(--ink-muted); font-size: 8px; }
+.scroll { overflow-x: auto; }
+tr.clickable { cursor: pointer; }
+tr.clickable:hover td, tr.clickable:focus-visible td { background: var(--bar-track); }
+.result-name { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.82rem; }
+.win { color: var(--good); font-weight: 600; }
+.loss { color: var(--bad); }
+.timeline { width: 100%; max-width: 420px; height: 60px; }
+.timeline .fear { fill: none; stroke: var(--accent); stroke-width: 1.5; }
+.timeline .blight { fill: none; stroke: var(--bad); stroke-width: 1.5; }
+.legend { font-size: 0.78rem; color: var(--ink-muted); }
+.legend .f { color: var(--accent); } .legend .b { color: var(--bad); }
