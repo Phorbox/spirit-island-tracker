@@ -39,7 +39,17 @@ var app = builder.Build();
 
 app.UseExceptionHandler();
 app.UseDefaultFiles();
-app.UseStaticFiles();
+// Pages, scripts and styles: always revalidate (a cheap 304 when unchanged). Without this,
+// Cloudflare caches .js and .css for hours and serves old scripts after a deploy.
+app.UseStaticFiles(new StaticFileOptions
+{
+    OnPrepareResponse = ctx =>
+    {
+        var ext = Path.GetExtension(ctx.File.Name);
+        if (ext is ".html" or ".js" or ".css")
+            ctx.Context.Response.Headers.CacheControl = "no-cache";
+    },
+});
 
 // Liveness: the process is up. Readiness: the database answers. (Used by k8s probes later.)
 app.MapGet("/healthz", () => Results.Ok(new { status = "ok" }));
