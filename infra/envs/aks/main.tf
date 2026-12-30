@@ -68,6 +68,7 @@ provider "helm" {
 
 module "app" {
   source          = "../../modules/spirit-tracker"
+  demo_password   = var.demo_password
   overlay         = "aks"
   target_revision = var.target_revision
 }

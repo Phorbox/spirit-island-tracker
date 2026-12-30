@@ -27,7 +27,13 @@
           <h2 id="run-heading">Load test</h2>
           <p id="run-state" class="run-state" role="status" data-testid="run-state">Connecting…</p>
         </div>
-        <button id="start" type="button" data-testid="start-load" disabled>Start a 3-minute load test</button>
+        <form id="start-form" class="start-form" novalidate>
+          <label id="password-field" class="password-field" hidden>Demo password
+            <input id="demo-password" type="password" autocomplete="off" spellcheck="false" data-testid="demo-password">
+            <span class="hint">It's on the resume that brought you here.</span>
+          </label>
+          <button id="start" type="submit" data-testid="start-load" disabled>Start a 3-minute load test</button>
+        </form>
       </div>
       <div id="phases" class="phases" data-testid="phases" aria-hidden="true"></div>
       <p id="run-message" class="hint" role="alert" data-testid="run-message"></p>
@@ -73,7 +79,8 @@
       </ol>
       <p class="hint">
         Each pod is capped at 0.25 core, so one pod can't absorb the peak on its own. Anyone can
-        start a test, one at a time: runs have a fixed length, at most 48 requests are in flight,
+        watch; starting a test takes a password that unlocks nothing else. Tests run one at a
+        time: runs have a fixed length, at most 48 requests are in flight,
         and the work endpoint listens on an internal port that the internet can't reach, locked
         down further by a NetworkPolicy. The dashboard reads the cluster through a service
         account that can only <em>read</em> pods, events, the autoscaler and metrics.

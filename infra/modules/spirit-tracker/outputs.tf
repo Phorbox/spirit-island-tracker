@@ -4,6 +4,11 @@ output "write_key" {
   sensitive   = true
 }
 
+output "demo_password" {
+  description = "Password for starting a load test on /demo (the one to put on a resume)."
+  value       = local.demo_password
+}
+
 output "argocd_admin_password_command" {
   description = "Command that prints the initial Argo CD admin password."
   value       = "kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d"

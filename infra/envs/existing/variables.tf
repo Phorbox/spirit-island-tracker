@@ -26,3 +26,9 @@ variable "cloudflare_tunnel_token" {
   default     = null
   sensitive   = true
 }
+
+variable "demo_password" {
+  description = "Password for starting a load test on /demo (goes on a resume). Null: three random words."
+  type        = string
+  default     = null
+}
