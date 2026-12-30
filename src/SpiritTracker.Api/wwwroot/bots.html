@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bot lab · Spirit Island Tracker</title>
+  <meta name="description" content="Bots playing Spirit Island headless against the real rules engine, and whether training is making them better.">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="bots.css">
+  <script src="bots.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <p class="crumb"><a href="/">← Real-player stats</a> · <a href="/demo">Scaling demo</a></p>
+    <h1>Bot lab</h1>
+    <p class="tagline">
+      Bots play Spirit Island headless, straight against the game's own rules engine with no
+      UI, at about ten games a second. Each upload is a <em>run</em>: one bot version, one setup,
+      many seeded games. Runs in order show whether training is working.
+    </p>
+    <p class="hint">Bot games live in their own tables and never count towards the real-player stats.</p>
+  </header>
+
+  <main>
+    <section class="card wide" aria-labelledby="overview-heading">
+      <div class="bar">
+        <h2 id="overview-heading">Overview</h2>
+        <label class="filter">Bot
+          <select id="bot-filter" data-testid="bot-filter"><option value="">All bots</option></select>
+        </label>
+      </div>
+      <p id="status" class="hint" role="status" data-testid="bots-status">Loading…</p>
+      <div class="tiles" data-testid="bot-tiles">
+        <div class="tile"><div class="value" id="t-games">–</div><div class="label">Games played</div></div>
+        <div class="tile"><div class="value" id="t-runs">–</div><div class="label">Runs</div></div>
+        <div class="tile"><div class="value" id="t-winrate" data-testid="bot-winrate">–</div><div class="label">Win rate</div></div>
+        <div class="tile"><div class="value" id="t-turns">–</div><div class="label">Avg turns survived</div></div>
+        <div class="tile"><div class="value" id="t-fear">–</div><div class="label">Avg fear generated</div></div>
+        <div class="tile"><div class="value" id="t-blight">–</div><div class="label">Avg blight at end</div></div>
+      </div>
+    </section>
+
+    <section class="card wide" aria-labelledby="progress-heading">
+      <h2 id="progress-heading">Training progress</h2>
+      <p class="hint">One point per run, oldest on the left. Win rate is the goal; turns survived and fear generated rise first, while a bot still loses every game.</p>
+      <div class="charts">
+        <figure class="chart"><figcaption>Win rate per run</figcaption><svg id="chart-win" viewBox="0 0 320 150" role="img" aria-label="Win rate per run"></svg></figure>
+        <figure class="chart"><figcaption>Avg turns survived per run</figcaption><svg id="chart-turns" viewBox="0 0 320 150" role="img" aria-label="Average turns per run"></svg></figure>
+        <figure class="chart"><figcaption>Avg fear generated per run</figcaption><svg id="chart-fear" viewBox="0 0 320 150" role="img" aria-label="Average fear per run"></svg></figure>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="results-heading">
+      <h2 id="results-heading">How games end</h2>
+      <div id="results" data-testid="bot-results"></div>
+    </section>
+
+    <section class="card" aria-labelledby="versions-heading">
+      <h2 id="versions-heading">By bot version</h2>
+      <div id="by-bot" data-testid="bot-versions"></div>
+      <h3>By spirits</h3>
+      <div id="by-spirits"></div>
+      <h3>By adversary</h3>
+      <div id="by-adversary"></div>
+    </section>
+
+    <section class="card wide" aria-labelledby="runs-heading">
+      <h2 id="runs-heading">Runs</h2>
+      <div id="runs" class="scroll" data-testid="bot-runs"></div>
+    </section>
+
+    <section class="card wide" id="run-detail" hidden aria-labelledby="detail-heading" data-testid="run-detail">
+      <div class="bar">
+        <h2 id="detail-heading">Run</h2>
+        <button type="button" class="link" id="close-detail">Close</button>
+      </div>
+      <div id="detail-body"></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    A fan-made tracker for the board game Spirit Island. Not affiliated with Greater Than Games or Handelabra.
+  </footer>
+</body>
+</html>

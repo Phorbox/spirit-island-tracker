@@ -9,7 +9,9 @@ how it's built and run: .NET, MySQL, Docker, Kafka, Playwright, GitHub Actions, 
 
 **Live:** <https://spirit.phorbox.dev>. The [scaling demo](https://spirit.phorbox.dev/demo)
 runs a load test against the cluster and shows the autoscaler adding and removing API
-replicas in real time, with a "how it's built" tour underneath.
+replicas in real time, with a "how it's built" tour underneath. The
+[Bot lab](https://spirit.phorbox.dev/bots) shows bots playing Spirit Island and whether
+training is improving them.
 
 ![Screenshot](docs/screenshot.png)
 
@@ -132,6 +134,9 @@ docker compose start stats
 | GET | `/api/stats` | Summary, by spirit, by adversary and level, by player count (from the stats service) |
 | GET | `/api/demo/status` | Load demo: run state, traffic, pods, autoscaler, events and a 6-minute history (from the load generator) |
 | POST | `/api/demo/runs` | Start a load test (409 if one is running or just finished; 401 without the `X-Demo-Password` header when `Demo__Password` is set) |
+| GET | `/api/bots/summary?runs=100` | Bot lab: totals, the latest runs (training history), how games end, by bot version, spirits and adversary |
+| GET | `/api/bots/runs/{id}?games=200` | One bot run with its games and per-turn timelines |
+| POST | `/api/bots/runs` | Upload a bot run (up to 2,000 games; 401 without the write key when one is set) |
 | GET | `/healthz`, `/readyz` | Liveness, and readiness (checks the database) for Kubernetes probes |
 
 Example:
@@ -169,6 +174,11 @@ Events carry display names so consumers never need to call back into the API.
 score, notes). `game_spirits` links each game to the spirits played, kept separate from
 player count because one player can run two spirits. `spirits`, `adversaries` and
 `scenarios` are reference tables tagged with their `expansions`.
+
+Bot games are kept apart from real plays, in `bot_runs` (one upload: a bot version and a
+setup) and `bot_games` (result, turns, fear, blight, pieces left and a per-turn timeline).
+They show on the [Bot lab](https://spirit.phorbox.dev/bots) page and never count towards the
+real-player stats. The bots themselves run in a separate, private project.
 
 ## Deployment
 

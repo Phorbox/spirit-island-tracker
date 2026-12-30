@@ -1,3 +1,4 @@
+using SpiritTracker.Api.Bots;
 using SpiritTracker.Api.Data;
 using SpiritTracker.Api.Demo;
 using SpiritTracker.Api.Events;
@@ -9,6 +10,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<DbConnectionFactory>();
 builder.Services.AddScoped<GameRepository>();
+builder.Services.AddScoped<BotRepository>();
 builder.Services.AddProblemDetails();
 
 // Events: written to the outbox with each change, relayed to Kafka in the background.
@@ -55,6 +57,7 @@ app.MapGet("/readyz", async (DbConnectionFactory db, CancellationToken ct) =>
 
 app.MapGameEndpoints();
 app.MapDemoEndpoints();
+app.MapBotEndpoints();
 app.MapGet("/api/stats", async (StatsClient stats, ILogger<StatsClient> logger, CancellationToken ct) =>
 {
     try
