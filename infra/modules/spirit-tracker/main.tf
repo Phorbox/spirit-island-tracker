@@ -69,12 +69,25 @@ resource "kubernetes_secret_v1" "db" {
   data = { for k, p in random_password.db : k => p.result }
 }
 
+# Password for starting a load test on /demo. It's meant to be shared (on a resume), so
+# it's three memorable words rather than a strong secret, and it unlocks nothing else.
+resource "random_pet" "demo_password" {
+  length = 3
+}
+
+locals {
+  demo_password = coalesce(var.demo_password, random_pet.demo_password.id)
+}
+
 resource "kubernetes_secret_v1" "app" {
   metadata {
     name      = "spirit-tracker-app"
     namespace = kubernetes_namespace_v1.app.metadata[0].name
   }
-  data = { "write-key" = random_password.write_key.result }
+  data = {
+    "write-key"     = random_password.write_key.result
+    "demo-password" = local.demo_password
+  }
 }
 
 resource "kubernetes_secret_v1" "cloudflared" {

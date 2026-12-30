@@ -45,19 +45,56 @@ function setMessage(text, cls = "", kind = "") {
   el.dataset.kind = kind;
 }
 
-$("start").addEventListener("click", async () => {
+// Starting a test can need a password (shared on a resume). Once it works, this browser
+// remembers it, and the field stays hidden on later visits.
+const PASSWORD_KEY = "spiritTracker.demoPassword";
+let passwordRequired = false;
+
+function showPasswordField(show) {
+  $("password-field").hidden = !show;
+}
+
+fetch("/api/settings", { cache: "no-store" })
+  .then((r) => (r.ok ? r.json() : {}))
+  .then((settings) => {
+    passwordRequired = !!settings.demoPasswordRequired;
+    showPasswordField(passwordRequired && !localStorage.getItem(PASSWORD_KEY));
+  })
+  .catch(() => {});
+
+$("start-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
   const button = $("start");
+  const typed = $("demo-password").value.trim();
+  const password = typed || localStorage.getItem(PASSWORD_KEY) || "";
+  if (passwordRequired && !password) {
+    showPasswordField(true);
+    setMessage("Enter the demo password to start a test.", "error");
+    $("demo-password").focus();
+    return;
+  }
+
   button.disabled = true;
   setMessage("Starting…");
   try {
-    const res = await fetch("/api/demo/runs", { method: "POST" });
+    const headers = password ? { "X-Demo-Password": password } : {};
+    const res = await fetch("/api/demo/runs", { method: "POST", headers });
     if (res.ok) {
+      if (password) localStorage.setItem(PASSWORD_KEY, password);
+      showPasswordField(false);
       render(await res.json());
       setMessage("Started. The first new replicas usually appear within a minute.");
     } else {
+      if (res.status === 401) {
+        localStorage.removeItem(PASSWORD_KEY);
+        showPasswordField(true);
+        $("demo-password").select();
+      }
+      button.disabled = false;
       setMessage(await problemText(res), "error");
     }
   } catch (err) {
+    button.disabled = false;
     setMessage(`Couldn't start the test: ${err.message}`, "error");
   }
 });

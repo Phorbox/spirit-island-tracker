@@ -95,6 +95,8 @@ services:
       Kafka__BootstrapServers: kafka:9092
       StatsService__BaseUrl: http://stats:8081/
       LoadGen__BaseUrl: http://loadgen:8082/
+      # Optional: password for starting a load test on /demo (empty: open).
+      Demo__Password: ${DEMO_PASSWORD:-}
     # 8090 (/internal/work for the load demo) stays on the Compose network: not published.
     ports:
       - "8080:8080"

@@ -26,6 +26,12 @@ variable "cloudflare_tunnel_token" {
   sensitive   = true
 }
 
+variable "demo_password" {
+  description = "Password for starting a load test on /demo. Null: Terraform picks three random words."
+  type        = string
+  default     = null
+}
+
 variable "argocd_chart_version" {
   description = "argo-cd Helm chart version."
   type        = string

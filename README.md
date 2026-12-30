@@ -131,7 +131,7 @@ docker compose start stats
 | DELETE | `/api/games/{id}` | Delete a game |
 | GET | `/api/stats` | Summary, by spirit, by adversary and level, by player count (from the stats service) |
 | GET | `/api/demo/status` | Load demo: run state, traffic, pods, autoscaler, events and a 6-minute history (from the load generator) |
-| POST | `/api/demo/runs` | Start a load test (409 if one is running or just finished) |
+| POST | `/api/demo/runs` | Start a load test (409 if one is running or just finished; 401 without the `X-Demo-Password` header when `Demo__Password` is set) |
 | GET | `/healthz`, `/readyz` | Liveness, and readiness (checks the database) for Kubernetes probes |
 
 Example:
@@ -183,6 +183,11 @@ environment variables, running as non-root with a read-only filesystem, with `/h
 
 On a public deployment, set `WriteProtection__Key`: visitors can browse but adding or
 deleting games needs the key (sent as the `X-Write-Key` header; the UI asks for it once).
+
+`Demo__Password` does the same for starting a load test on `/demo`: anyone can watch, but
+the Start button asks for the password. It's meant to be shared (it goes on a resume), so
+it's separate from the write key and unlocks nothing else. Terraform generates three random
+words, or pass `-var demo_password=...`; read it with `terraform output demo_password`.
 
 ## Roadmap
 

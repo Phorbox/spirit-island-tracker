@@ -14,3 +14,8 @@ output "argocd_admin_password_command" {
 output "public_address_command" {
   value = module.app.public_address_command
 }
+
+output "demo_password" {
+  description = "Password for starting a load test on /demo."
+  value       = module.app.demo_password
+}

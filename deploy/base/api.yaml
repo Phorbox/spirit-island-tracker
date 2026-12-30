@@ -49,6 +49,9 @@ spec:
             - { name: LoadGen__BaseUrl, value: "http://loadgen:8082/" }
             - name: WriteProtection__Key
               valueFrom: { secretKeyRef: { name: spirit-tracker-app, key: write-key, optional: true } }
+            # Password for starting a load test on /demo (shared on a resume; unlocks nothing else).
+            - name: Demo__Password
+              valueFrom: { secretKeyRef: { name: spirit-tracker-app, key: demo-password, optional: true } }
           ports:
             - { name: http, containerPort: 8080 }
             - { name: internal, containerPort: 8090 }

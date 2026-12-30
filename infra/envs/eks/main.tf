@@ -94,6 +94,7 @@ resource "helm_release" "metrics_server" {
 
 module "app" {
   source          = "../../modules/spirit-tracker"
+  demo_password   = var.demo_password
   overlay         = "eks"
   target_revision = var.target_revision
 

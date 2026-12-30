@@ -8,9 +8,13 @@ public static class GameEndpoints
     {
         var api = app.MapGroup("/api");
 
-        // Lets the UI know whether to ask for a write key before saving.
-        api.MapGet("/settings", (IConfiguration config) =>
-            new { writeKeyRequired = !string.IsNullOrEmpty(config["WriteProtection:Key"]) });
+        // Lets the UI know whether to ask for a write key before saving, and for the demo
+        // password before starting a load test.
+        api.MapGet("/settings", (IConfiguration config) => new
+        {
+            writeKeyRequired = !string.IsNullOrEmpty(config["WriteProtection:Key"]),
+            demoPasswordRequired = !string.IsNullOrEmpty(config[Demo.DemoPasswordFilter.ConfigKey]),
+        });
 
         api.MapGet("/reference", (GameRepository repo, CancellationToken ct) => repo.GetReferenceDataAsync(ct));
 

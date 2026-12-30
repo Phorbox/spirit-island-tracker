@@ -25,6 +25,7 @@ provider "helm" {
 
 module "app" {
   source                  = "../../modules/spirit-tracker"
+  demo_password           = var.demo_password
   overlay                 = var.overlay
   target_revision         = var.target_revision
   cloudflare_tunnel_token = var.cloudflare_tunnel_token

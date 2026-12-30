@@ -24,7 +24,11 @@ code { font-size: 0.88em; background: var(--bar-track); padding: 0.05em 0.3em; b
 .run-state.cooldown .dot { background: var(--warn); }
 .run-state.idle .dot { background: var(--good); }
 @keyframes pulse { 50% { opacity: 0.3; } }
-#start { font-size: 1rem; padding: 0.7rem 1.3rem; }
+.start-form { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-start; }
+.password-field { min-width: 210px; }
+.password-field .hint { font-size: 0.78rem; font-weight: 400; }
+#start { font-size: 1rem; padding: 0.7rem 1.3rem; margin-top: 1.35rem; }
+.start-form:not(:has(.password-field:not([hidden]))) #start { margin-top: 0; }
 #start:disabled { cursor: not-allowed; }
 
 .phases { display: flex; gap: 3px; margin: 1rem 0 0.25rem; }

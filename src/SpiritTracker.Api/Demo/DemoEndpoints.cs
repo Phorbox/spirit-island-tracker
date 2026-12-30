@@ -52,7 +52,8 @@ public static class DemoEndpoints
         demo.MapGet("/status", (LoadGenClient loadGen, CancellationToken ct) =>
             loadGen.ForwardAsync(HttpMethod.Get, "status", ct));
         demo.MapPost("/runs", (LoadGenClient loadGen, CancellationToken ct) =>
-            loadGen.ForwardAsync(HttpMethod.Post, "runs", ct));
+            loadGen.ForwardAsync(HttpMethod.Post, "runs", ct))
+            .AddEndpointFilter<DemoPasswordFilter>();
     }
 }
 
