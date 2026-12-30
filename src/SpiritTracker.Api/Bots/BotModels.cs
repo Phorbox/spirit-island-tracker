@@ -12,7 +12,8 @@ public sealed record BotRunUpload(
     string? Adversary,
     int? AdversaryLevel,
     int IncompleteGames,
-    IReadOnlyList<BotGameUpload>? Games);
+    IReadOnlyList<BotGameUpload>? Games,
+    string? Aspect = null);   // an aspect of the (single) spirit; null: the base spirit
 
 public sealed record BotGameUpload(
     int Seed,
@@ -54,6 +55,8 @@ public static partial class BotRunValidator
             Add("spirits", "1 to 6 spirit identifiers.");
         if (r.Boards is not { Count: > 0 and <= 6 } || r.Boards.Any(b => !Identifier().IsMatch(b)))
             Add("boards", "1 to 6 board identifiers.");
+        if (r.Aspect is not null && !Identifier().IsMatch(r.Aspect)) Add("aspect", "An aspect identifier.");
+        if (r.Aspect is not null && r.Spirits is { Count: > 1 }) Add("aspect", "Only for a run with one spirit.");
         if (r.Adversary is not null && !Identifier().IsMatch(r.Adversary)) Add("adversary", "An adversary identifier.");
         if (r.AdversaryLevel is < 0 or > 6) Add("adversaryLevel", "Between 0 and 6.");
         if (r.AdversaryLevel is not null && r.Adversary is null) Add("adversaryLevel", "Only with an adversary.");
@@ -84,7 +87,7 @@ public sealed record BotTotals(int Runs, int Games, int Wins, double? WinRate, d
 public sealed record BotRunSummary(
     int Id, string Bot, string BotVersion, string Spirits, string Boards, string? Adversary, int? AdversaryLevel,
     DateTime CreatedAt, int Games, int Wins, double? WinRate, double? AvgTurns, double? AvgDecisions,
-    double? AvgFear, double? AvgBlight, double? AvgMs, int IncompleteGames);
+    double? AvgFear, double? AvgBlight, double? AvgMs, int IncompleteGames, string? Aspect = null);
 
 public sealed record BotResultCount(string Result, int Games);
 

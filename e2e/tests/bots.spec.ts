@@ -70,6 +70,55 @@ test.describe("bot lab page", () => {
   });
 
   // Writes data, so only against a local stack.
+  test("a spirit matrix shard shows its progress in Live now", async ({ page, request }) => {
+    test.skip(!isLocal, "only reports to a local stack");
+    const settings = await (await request.get("/api/settings")).json();
+    test.skip(settings.writeKeyRequired, "local stack has a write key");
+
+    const key = `e2e-matrix-${Date.now()}`;
+    const label = `E2E shard ${key.slice(11)}`;
+    const res = await request.put(`/api/bots/live/${key}-s0`, {
+      data: {
+        sessionKey: key, label, status: "running", startedAt: new Date().toISOString(),
+        state: {
+          kind: "matrix", bot: "random", botTitle: "E2E matrix", botVersion: "v1", boards: ["A"], seed: 1, gamesPerCombo: 20,
+          totalCombos: 50, combos: 10, combosDone: 3, games: 67, wins: 0, unfinished: 1,
+          current: { spirit: "ShadowsFlickerLikeFlame", aspect: "Madness", game: 7, games: 20 },
+          recent: [{ spirit: "RiverSurgesInSunlight", aspect: "Haven", games: 20, wins: 0, turns: 4.2, fear: 1.5, unfinished: 0 }],
+        },
+      },
+    });
+    expect(res.status()).toBe(204);
+
+    await page.goto("/bots");
+    const worker = page.getByTestId("live-worker").filter({ hasText: label });
+    await expect(worker).toContainText("Playing Shadows Flicker Like Flame (Madness), game 7 of 20");
+    await expect(worker).toContainText("River Surges In Sunlight (Haven)");
+    await expect(worker).toContainText("3 of 10");
+  });
+
+  // Writes data, so only against a local stack.
+  test("a run for an aspect shows the aspect", async ({ page, request }) => {
+    test.skip(!isLocal, "only uploads to a local stack");
+    const settings = await (await request.get("/api/settings")).json();
+    test.skip(settings.writeKeyRequired, "local stack has a write key");
+
+    const res = await request.post("/api/bots/runs", {
+      data: {
+        bot: "e2e", botVersion: `a${Date.now()}`, spirits: ["RiverSurgesInSunlight"], aspect: "Haven", boards: ["A"],
+        incompleteGames: 0, games: [game(1, "LoseTooMuchBlight")],
+      },
+    });
+    expect(res.status()).toBe(201);
+    const { id } = await res.json();
+    expect((await (await request.get(`/api/bots/runs/${id}`)).json()).run.aspect).toBe("Haven");
+
+    await page.goto("/bots");
+    await page.getByTestId("bot-filter").selectOption("e2e");
+    await expect(page.locator(`[data-testid="bot-run-row"][data-run="${id}"]`)).toContainText("River Surges In Sunlight (Haven)");
+  });
+
+  // Writes data, so only against a local stack.
   test("an uploaded run shows up with its games", async ({ page, request }) => {
     test.skip(!isLocal, "only uploads to a local stack");
     const settings = await (await request.get("/api/settings")).json();

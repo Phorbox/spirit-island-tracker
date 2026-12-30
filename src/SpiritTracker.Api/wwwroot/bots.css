@@ -54,3 +54,10 @@ tr.clickable:hover td, tr.clickable:focus-visible td { background: var(--bar-tra
 .strip { width: 100%; height: 34px; display: block; }
 .strip rect { fill: var(--accent); }
 .strip .baseline { stroke: var(--line); }
+
+/* Spirit/aspect matrix sessions */
+.matrix-progress { margin: 0 0 0.75rem; }
+.matrix-recent { width: 100%; font-size: 0.78rem; border-collapse: collapse; }
+.matrix-recent th { font-weight: 500; color: var(--ink-muted); text-align: left; }
+.matrix-recent th.num, .matrix-recent td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.matrix-recent td { padding: 0.1rem 0; border-top: 1px solid var(--line); }
