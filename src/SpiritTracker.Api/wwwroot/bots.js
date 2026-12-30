@@ -7,8 +7,9 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const pct = (r) => (r == null ? "–" : `${(r * 100).toFixed(r > 0 && r < 0.1 ? 1 : 0)}%`);
 const num = (n, d = 1) => (n == null ? "–" : Number(n).toFixed(d));
 const spiritName = (id) => id.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/\bS\b/g, "s");
+const withAspect = (spirit, aspect) => spiritName(spirit) + (aspect ? ` (${spiritName(aspect)})` : "");
 const setupLabel = (r) =>
-  `${r.spirits.split(",").map(spiritName).join(" + ")} · board ${r.boards}` +
+  `${r.spirits.split(",").map(spiritName).join(" + ")}${r.aspect ? ` (${spiritName(r.aspect)})` : ""} · board ${r.boards}` +
   (r.adversary ? ` · ${spiritName(r.adversary)} ${r.adversaryLevel ?? 0}` : "");
 
 let summary = null;
@@ -71,7 +72,7 @@ function render() {
 
   renderResults();
   $("by-bot").innerHTML = groupTable(summary.byBot, "Bot version");
-  $("by-spirits").innerHTML = groupTable(summary.bySpirits.map((g) => ({ ...g, key: g.key.split(",").map(spiritName).join(" + ") })), "Spirits");
+  $("by-spirits").innerHTML = groupTable(summary.bySpirits.map((g) => { const [spirits, aspect] = g.key.split(":"); return { ...g, key: spirits.split(",").map(spiritName).join(" + ") + (aspect ? ` (${spiritName(aspect)})` : "") }; }), "Spirits");
   $("by-adversary").innerHTML = groupTable(summary.byAdversary.map((g) => ({ ...g, key: spiritName(g.key) })), "Adversary");
   renderRuns(runs);
 }
@@ -251,6 +252,7 @@ function renderLive(runs) {
 
 function renderSession(workers) {
   const s = workers[0].state;
+  if (s.kind === "matrix") return renderMatrixSession(workers);
   const live = workers.filter((w) => workerStatus(w) === "running");
   const sum = (k) => workers.reduce((t, w) => t + (w.state[k] ?? 0), 0);
   const winner = workers.find((w) => w.status === "won");
@@ -299,6 +301,55 @@ function renderWorker(w) {
     </dl>
     <p class="doing">${doing}</p>
     ${strip(s.recent)}
+  </article>`;
+}
+
+// ---- The spirit/aspect matrix: every spirit and aspect plays the same seeds, split across shards.
+
+function renderMatrixSession(workers) {
+  const s = workers[0].state;
+  const live = workers.filter((w) => workerStatus(w) === "running");
+  const sum = (k) => workers.reduce((t, w) => t + (w.state[k] ?? 0), 0);
+  const total = s.totalCombos ?? sum("combos");
+  const done = sum("combosDone");
+  const status = live.length ? `<span class="pill running">${live.length} running</span>` : `<span class="pill">finished</span>`;
+  const share = total ? Math.round((done / total) * 100) : 0;
+  return `<div class="session" data-testid="live-session">
+    <div class="session-head">
+      <h3>${esc(s.botTitle ?? "Spirit matrix")} <span class="hint">${esc(s.bot ?? "")} ${esc(s.botVersion ?? "")}</span></h3>
+      ${status}
+      <span class="hint">every spirit and aspect · ${s.gamesPerCombo ?? "–"} games each · board ${esc((s.boards ?? []).join(","))} · seeds from ${s.seed ?? "–"}</span>
+    </div>
+    <div class="session-head">
+      <span class="stat"><strong>${int(done)}</strong> of ${int(total)} combinations</span>
+      <span class="stat"><strong>${int(sum("games"))}</strong> games</span>
+      <span class="stat"><strong>${int(sum("wins"))}</strong> wins</span>
+      <span class="stat"><strong>${int(sum("unfinished"))}</strong> unfinished</span>
+      <span class="stat">running for <strong>${elapsed(workers.reduce((a, w) => (w.startedAt < a ? w.startedAt : a), workers[0].startedAt))}</strong></span>
+    </div>
+    <div class="rate matrix-progress"><div class="track"><div class="fill" style="width:${share}%"></div></div><span class="pct">${share}%</span></div>
+    <div class="workers">${workers.map(renderMatrixWorker).join("")}</div>
+  </div>`;
+}
+
+function renderMatrixWorker(w) {
+  const s = w.state, st = workerStatus(w);
+  const pill = { running: "running", stale: "not reporting", stopped: "stopped", finished: "finished" }[st] ?? st;
+  const now = s.current && st === "running"
+    ? `Playing ${esc(withAspect(s.current.spirit, s.current.aspect))}, game ${s.current.game} of ${s.current.games}.`
+    : st === "finished" ? "Done." : "–";
+  const recent = Array.isArray(s.recent) ? [...s.recent].reverse() : [];
+  return `<article class="worker" data-testid="live-worker">
+    <div class="worker-head"><strong>${esc(w.label)}</strong><span class="pill ${st}">${pill}</span></div>
+    <dl>
+      <dt>Combinations</dt><dd>${int(s.combosDone)} of ${int(s.combos)}</dd>
+      <dt>Games</dt><dd>${int(s.games)} <span class="hint">(${int(s.wins)} won, ${int(s.unfinished)} unfinished)</span></dd>
+    </dl>
+    <p class="doing">${now}</p>
+    ${recent.length ? `<table class="matrix-recent"><thead><tr><th>Just finished</th><th class="num">Wins</th><th class="num">Turns</th><th class="num">Fear</th></tr></thead><tbody>
+      ${recent.map((c) => `<tr><td>${esc(withAspect(c.spirit, c.aspect))}${c.unfinished ? ` <span class="hint" title="${esc(c.problem ?? "")}">+${c.unfinished} unfinished</span>` : ""}</td>
+        <td class="num">${c.wins}/${c.games}</td><td class="num">${num(c.turns)}</td><td class="num">${num(c.fear)}</td></tr>`).join("")}
+    </tbody></table>` : ""}
   </article>`;
 }
 

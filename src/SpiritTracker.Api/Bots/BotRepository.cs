@@ -16,15 +16,15 @@ public sealed class BotRepository(DbConnectionFactory db)
         await using var tx = await conn.BeginTransactionAsync(ct);
 
         var runId = await conn.ExecuteScalarAsync<int>(new CommandDefinition("""
-            INSERT INTO bot_runs (bot, bot_version, spirits, boards, adversary, adversary_level, incomplete_games)
-            VALUES (@Bot, @BotVersion, @Spirits, @Boards, @Adversary, @AdversaryLevel, @IncompleteGames);
+            INSERT INTO bot_runs (bot, bot_version, spirits, aspect, boards, adversary, adversary_level, incomplete_games)
+            VALUES (@Bot, @BotVersion, @Spirits, @Aspect, @Boards, @Adversary, @AdversaryLevel, @IncompleteGames);
             SELECT LAST_INSERT_ID();
             """,
             new
             {
                 r.Bot, r.BotVersion,
                 Spirits = string.Join(",", r.Spirits!), Boards = string.Join(",", r.Boards!),
-                r.Adversary, r.AdversaryLevel, r.IncompleteGames,
+                r.Aspect, r.Adversary, r.AdversaryLevel, r.IncompleteGames,
             }, tx, cancellationToken: ct));
 
         // Multi-row INSERTs in chunks: one round trip per 200 games instead of one per game.
@@ -71,7 +71,7 @@ public sealed class BotRepository(DbConnectionFactory db)
             SELECT result AS Result, COUNT(*) AS Games FROM bot_games GROUP BY result ORDER BY Games DESC;
 
             {GroupSelect("CONCAT(r.bot, ' ', r.bot_version)")}
-            {GroupSelect("r.spirits")}
+            {GroupSelect("CONCAT(r.spirits, COALESCE(CONCAT(':', r.aspect), ''))")}
             {GroupSelect("COALESCE(CONCAT(r.adversary, ' ', COALESCE(r.adversary_level, 0)), 'No adversary')")}
             """;
         await using var multi = await conn.QueryMultipleAsync(new CommandDefinition(sql, new { runLimit }, cancellationToken: ct));
@@ -111,7 +111,7 @@ public sealed class BotRepository(DbConnectionFactory db)
     }
 
     private const string RunSelect = """
-        SELECT r.id AS Id, r.bot AS Bot, r.bot_version AS BotVersion, r.spirits AS Spirits, r.boards AS Boards,
+        SELECT r.id AS Id, r.bot AS Bot, r.bot_version AS BotVersion, r.spirits AS Spirits, r.aspect AS Aspect, r.boards AS Boards,
                r.adversary AS Adversary, r.adversary_level AS AdversaryLevel, r.created_at AS CreatedAt,
                r.incomplete_games AS IncompleteGames,
                COUNT(g.id) AS Games, CAST(COALESCE(SUM(g.win), 0) AS SIGNED) AS Wins,
@@ -148,6 +148,7 @@ public sealed class BotRepository(DbConnectionFactory db)
         public string Bot { get; init; } = "";
         public string BotVersion { get; init; } = "";
         public string Spirits { get; init; } = "";
+        public string? Aspect { get; init; }
         public string Boards { get; init; } = "";
         public string? Adversary { get; init; }
         public int? AdversaryLevel { get; init; }
@@ -163,7 +164,7 @@ public sealed class BotRepository(DbConnectionFactory db)
 
         public BotRunSummary ToSummary() => new(Id, Bot, BotVersion, Spirits, Boards, Adversary, AdversaryLevel,
             DateTime.SpecifyKind(CreatedAt, DateTimeKind.Utc), (int)Games, (int)Wins, Rate(Wins, Games),
-            Round(AvgTurns), Round(AvgDecisions), Round(AvgFear), Round(AvgBlight), Round(AvgMs), (int)IncompleteGames);
+            Round(AvgTurns), Round(AvgDecisions), Round(AvgFear), Round(AvgBlight), Round(AvgMs), (int)IncompleteGames, Aspect);
     }
 
     private sealed class ResultRow

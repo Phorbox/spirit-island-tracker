@@ -35,6 +35,17 @@ public class BotRunValidatorTests
     public void Level_needs_an_adversary() =>
         Assert.Contains("adversaryLevel", BotRunValidator.Validate(Run(Game()) with { AdversaryLevel = 3 }).Keys);
 
+    [Fact]
+    public void An_aspect_is_an_identifier_for_a_single_spirit()
+    {
+        Assert.Empty(BotRunValidator.Validate(Run(Game()) with { Aspect = "Haven" }));
+        Assert.Contains("aspect", BotRunValidator.Validate(Run(Game()) with { Aspect = "<b>Haven" }).Keys);
+        Assert.Contains("aspect", BotRunValidator.Validate(Run(Game()) with
+        {
+            Aspect = "Haven", Spirits = ["RiverSurgesInSunlight", "LightningsSwiftStrike"],
+        }).Keys);
+    }
+
     [Theory]
     [InlineData("Lose Too Much")]
     [InlineData("<script>")]
