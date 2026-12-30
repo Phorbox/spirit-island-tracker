@@ -32,13 +32,13 @@ patches:
 images:
 - name: ghcr.io/phorbox/spirit-tracker-api
   newName: ghcr.io/phorbox/spirit-tracker-api
-  newTag: sha-dcc5f0dfb8e8
+  newTag: sha-f183452d1950
 - name: ghcr.io/phorbox/spirit-tracker-db-migrate
   newName: ghcr.io/phorbox/spirit-tracker-db-migrate
-  newTag: sha-dcc5f0dfb8e8
+  newTag: sha-f183452d1950
 - name: ghcr.io/phorbox/spirit-tracker-loadgen
   newName: ghcr.io/phorbox/spirit-tracker-loadgen
-  newTag: sha-dcc5f0dfb8e8
+  newTag: sha-f183452d1950
 - name: ghcr.io/phorbox/spirit-tracker-stats
   newName: ghcr.io/phorbox/spirit-tracker-stats
-  newTag: sha-dcc5f0dfb8e8
+  newTag: sha-f183452d1950
