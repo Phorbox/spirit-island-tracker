@@ -46,9 +46,10 @@ test.describe("bot lab page", () => {
     test.skip(settings.writeKeyRequired, "local stack has a write key");
 
     const key = `e2e-${Date.now()}`;
+    const label = `E2E worker ${key.slice(4)}`;   // unique: earlier runs stay listed for an hour
     const report = (attempts: number) => request.put(`/api/bots/live/${key}-w0`, {
       data: {
-        sessionKey: key, label: "E2E worker", status: "running", startedAt: new Date().toISOString(),
+        sessionKey: key, label, status: "running", startedAt: new Date().toISOString(),
         state: {
           bot: "random-rewind", botTitle: "E2E rewind", botVersion: "v1", spirits: ["RiverSurgesInSunlight"], boards: ["A"], seed: 1,
           attempts, losses: attempts, ratePerSec: 9.5, depth: 2, best: { turns: 6, fear: 8, blight: 9 },
@@ -60,7 +61,7 @@ test.describe("bot lab page", () => {
     expect((await report(10)).status()).toBe(204);
 
     await page.goto("/bots");
-    const worker = page.getByTestId("live-worker").filter({ hasText: "E2E worker" });
+    const worker = page.getByTestId("live-worker").filter({ hasText: label });
     await expect(worker).toContainText("10");
     await expect(worker).toContainText("rewound to turn 4");
 
