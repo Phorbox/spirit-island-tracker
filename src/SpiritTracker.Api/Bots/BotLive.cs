@@ -1,7 +1,5 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using Dapper;
-using SpiritTracker.Api.Data;
 
 namespace SpiritTracker.Api.Bots;
 
@@ -36,56 +34,5 @@ public static partial class BotLiveValidator
         if (r.State.ValueKind != JsonValueKind.Object || r.State.GetRawText().Length > MaxStateBytes)
             errors["state"] = [$"An object, at most {MaxStateBytes} bytes."];
         return errors;
-    }
-}
-
-public sealed class BotLiveRepository(DbConnectionFactory db)
-{
-    public async Task UpsertAsync(string runKey, BotLiveReport r, CancellationToken ct)
-    {
-        await using var conn = await db.OpenAsync(ct);
-        await conn.ExecuteAsync(new CommandDefinition("""
-            INSERT INTO bot_live_runs (run_key, session_key, label, status, started_at, updated_at, state)
-            VALUES (@runKey, @SessionKey, @Label, @Status, @StartedAt, CURRENT_TIMESTAMP(3), @State)
-            ON DUPLICATE KEY UPDATE session_key = VALUES(session_key), label = VALUES(label), status = VALUES(status),
-                                    updated_at = CURRENT_TIMESTAMP(3), state = VALUES(state);
-            """,
-            new { runKey, r.SessionKey, r.Label, r.Status, StartedAt = r.StartedAt!.Value.ToUniversalTime(), State = r.State.GetRawText() },
-            cancellationToken: ct));
-
-        // Keep the table small: forget runs not heard from in a day (cheap, indexed).
-        if (Random.Shared.Next(100) == 0)
-            await conn.ExecuteAsync(new CommandDefinition(
-                "DELETE FROM bot_live_runs WHERE updated_at < CURRENT_TIMESTAMP(3) - INTERVAL 1 DAY;", cancellationToken: ct));
-    }
-
-    /// <summary>Runs heard from in the last <paramref name="minutes"/> minutes, newest session first.</summary>
-    public async Task<IReadOnlyList<BotLiveRun>> GetRecentAsync(int minutes, CancellationToken ct)
-    {
-        await using var conn = await db.OpenAsync(ct);
-        var rows = await conn.QueryAsync<Row>(new CommandDefinition("""
-            SELECT run_key AS RunKey, session_key AS SessionKey, label AS Label, status AS Status,
-                   started_at AS StartedAt, updated_at AS UpdatedAt,
-                   TIMESTAMPDIFF(MICROSECOND, updated_at, CURRENT_TIMESTAMP(3)) / 1e6 AS SecondsSinceUpdate,
-                   state AS State
-              FROM bot_live_runs
-             WHERE updated_at >= CURRENT_TIMESTAMP(3) - INTERVAL @minutes MINUTE
-             ORDER BY session_key DESC, label;
-            """, new { minutes }, cancellationToken: ct));
-        return rows.Select(r => new BotLiveRun(r.RunKey, r.SessionKey, r.Label, r.Status,
-            DateTime.SpecifyKind(r.StartedAt, DateTimeKind.Utc), DateTime.SpecifyKind(r.UpdatedAt, DateTimeKind.Utc),
-            Math.Round(r.SecondsSinceUpdate, 1), JsonDocument.Parse(r.State).RootElement.Clone())).ToList();
-    }
-
-    private sealed class Row
-    {
-        public string RunKey { get; init; } = "";
-        public string SessionKey { get; init; } = "";
-        public string Label { get; init; } = "";
-        public string Status { get; init; } = "";
-        public DateTime StartedAt { get; init; }
-        public DateTime UpdatedAt { get; init; }
-        public double SecondsSinceUpdate { get; init; }
-        public string State { get; init; } = "{}";
     }
 }

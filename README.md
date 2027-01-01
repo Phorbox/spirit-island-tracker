@@ -87,6 +87,45 @@ flowchart LR
 - **Stats are eventually consistent**: they trail a save by well under a second. The topic
   keeps events forever, so the stats service can rebuild from scratch by replaying it.
 
+### Bot lab
+
+```mermaid
+flowchart LR
+    R[Headless runners] -->|POST /api/bots/runs| API[API]
+    API -->|outbox| K1{{bots.events<br/>one event per game}}
+    K1 -->|group bot-projection| P[Bot lab consumer<br/>in the API]
+    P --> DB[(bot_runs, bot_games)]
+    R -->|PUT /api/bots/live/key| API
+    API --> K2{{bots.live<br/>compacted}}
+    K2 -->|every replica reads all| M[In-memory Live now]
+    M -->|server-sent events| B[/bots page/]
+```
+
+- **Bot runs are events, on their own topic.** An upload is validated, then written to the
+  outbox as one `BotGameRecorded` event per game (a run can hold up to 2,000 games, too big
+  for one Kafka message), and the API answers `202 Accepted` with a run key. The stats
+  service never reads `bots.events`, so bot games can't reach player stats.
+- **Each event carries its run**, so events can arrive in any order (several replicas relay
+  the outbox at once). The consumer upserts the run by key and inserts the game once per
+  (run, index): redelivered or replayed events change nothing. `GET /api/bots/runs/key/{runKey}`
+  finds a run once its games have arrived.
+- **Live now is a compacted topic** keyed by run: Kafka keeps only each run's latest report,
+  and deletes reports older than a day. Every API replica reads the whole topic into memory
+  on start (its own consumer group, no commits) and follows it; `GET /api/bots/live/stream`
+  pushes the list to the page as server-sent events on every change. The page falls back to
+  polling `GET /api/bots/live` if the stream can't be used.
+
+```bash
+# Rebuild the Bot lab's tables from the event log
+docker compose stop api
+docker compose exec mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" spirit_tracker -e "DELETE FROM bot_runs WHERE run_key IS NOT NULL;"'
+docker compose exec kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 \
+  --group bot-projection --reset-offsets --to-earliest --topic bots.events --execute
+docker compose start api
+```
+
+Runs uploaded before the switch to events (no run key) stay as they are.
+
 Things you can try:
 
 ```bash
@@ -105,7 +144,7 @@ docker compose start stats
 
 | Path | What it is |
 |---|---|
-| `src/SpiritTracker.Api/` | ASP.NET Core minimal API (.NET 10) using Dapper + MySqlConnector. Owns games, writes events to the outbox and relays them to Kafka. Also serves the web UI from `wwwroot/`. |
+| `src/SpiritTracker.Api/` | ASP.NET Core minimal API (.NET 10) using Dapper + MySqlConnector. Owns games, writes events to the outbox and relays them to Kafka. Also the Bot lab: bot runs go out on `bots.events` and come back into its tables, live reports on `bots.live`. Serves the web UI from `wwwroot/`. |
 | `src/SpiritTracker.Stats/` | Stats service: Kafka consumer (Confluent.Kafka) that builds its own read model in MySQL and serves `GET /stats`. |
 | `src/SpiritTracker.LoadGen/` | Load generator behind the `/demo` page: runs a fixed 3-minute load test against the API's internal port, and reads pods, the autoscaler, metrics and events from the Kubernetes API (read-only RBAC). |
 | `src/SpiritTracker.Contracts/` | Event and stats types shared by both services. |

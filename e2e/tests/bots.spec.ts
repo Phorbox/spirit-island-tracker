@@ -1,7 +1,22 @@
+import type { APIRequestContext } from "@playwright/test";
 import { test, expect } from "./fixtures";
 
 const baseUrl = process.env.BASE_URL ?? "http://localhost:8080";
 const isLocal = /\/\/(localhost|127\.0\.0\.1|host\.docker\.internal)(:|\/|$)/.test(baseUrl);
+
+// Uploads are accepted (202) and reach the Bot lab through Kafka a moment later: wait for the run.
+async function uploadRun(request: APIRequestContext, data: object): Promise<{ id: number; run: any }> {
+  const res = await request.post("/api/bots/runs", { data });
+  expect(res.status()).toBe(202);
+  const { runKey } = await res.json();
+  let run: any = null;
+  await expect.poll(async () => {
+    const r = await request.get(`/api/bots/runs/key/${runKey}`);
+    run = r.ok() ? await r.json() : null;
+    return run?.run.games ?? 0;
+  }, { timeout: 15_000 }).toBe((data as any).games.length);
+  return { id: run.run.id, run };
+}
 
 const game = (seed: number, result: string) => ({
   seed, result, turns: 4, decisions: 60, durationMs: 90,
@@ -69,6 +84,19 @@ test.describe("bot lab page", () => {
     await expect(worker).toContainText("4,321", { timeout: 10_000 });
   });
 
+  test("Live now is pushed as server-sent events", async ({ request }) => {
+    // The stream never ends, so read just the first event.
+    const res = await fetch(`${baseUrl}/api/bots/live/stream?minutes=5`);
+    expect(res.headers.get("content-type")).toContain("text/event-stream");
+    const reader = res.body!.getReader();
+    let text = "";
+    while (!text.includes("\n\n")) text += new TextDecoder().decode((await reader.read()).value);
+    await reader.cancel();
+    expect(text.startsWith("data: ")).toBeTruthy();
+    expect(Array.isArray(JSON.parse(text.slice(6).trim()))).toBeTruthy();
+    expect((await request.get("/api/bots/live?minutes=5")).ok()).toBeTruthy();
+  });
+
   // Writes data, so only against a local stack.
   test("a spirit matrix shard shows its progress in Live now", async ({ page, request }) => {
     test.skip(!isLocal, "only reports to a local stack");
@@ -103,14 +131,11 @@ test.describe("bot lab page", () => {
     const settings = await (await request.get("/api/settings")).json();
     test.skip(settings.writeKeyRequired, "local stack has a write key");
 
-    const res = await request.post("/api/bots/runs", {
-      data: {
-        bot: "e2e", botVersion: `a${Date.now()}`, spirits: ["RiverSurgesInSunlight"], aspect: "Haven", boards: ["A"],
-        incompleteGames: 0, games: [game(1, "LoseTooMuchBlight")],
-      },
+    const { id, run } = await uploadRun(request, {
+      bot: "e2e", botVersion: `a${Date.now()}`, spirits: ["RiverSurgesInSunlight"], aspect: "Haven", boards: ["A"],
+      incompleteGames: 0, games: [game(1, "LoseTooMuchBlight")],
     });
-    expect(res.status()).toBe(201);
-    const { id } = await res.json();
+    expect(run.run.aspect).toBe("Haven");
     expect((await (await request.get(`/api/bots/runs/${id}`)).json()).run.aspect).toBe("Haven");
 
     await page.goto("/bots");
@@ -124,16 +149,10 @@ test.describe("bot lab page", () => {
     const settings = await (await request.get("/api/settings")).json();
     test.skip(settings.writeKeyRequired, "local stack has a write key");
 
-    const res = await request.post("/api/bots/runs", {
-      data: {
-        bot: "e2e", botVersion: `t${Date.now()}`, spirits: ["RiverSurgesInSunlight"], boards: ["A"],
-        incompleteGames: 1, games: [game(1, "LoseTooMuchBlight"), game(2, "WinFearVictory")],
-      },
+    const { id, run } = await uploadRun(request, {
+      bot: "e2e", botVersion: `t${Date.now()}`, spirits: ["RiverSurgesInSunlight"], boards: ["A"],
+      incompleteGames: 1, games: [game(1, "LoseTooMuchBlight"), game(2, "WinFearVictory")],
     });
-    expect(res.status()).toBe(201);
-    const { id } = await res.json();
-
-    const run = await (await request.get(`/api/bots/runs/${id}`)).json();
     expect(run.run.games).toBe(2);
     expect(run.run.wins).toBe(1);
     expect(run.run.incompleteGames).toBe(1);

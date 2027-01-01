@@ -198,11 +198,45 @@ function sparkline(timeline) {
     <path class="fear" d="${path("fear")}"/><path class="blight" d="${path("blight")}"/></svg>`;
 }
 
-// ---- Live now: runs in progress, polled every 2 seconds while the tab is visible.
+// ---- Live now: runs in progress, pushed by the server (server-sent events) while the tab is
+// visible. If the stream can't be used, the page polls every 2 seconds instead.
 
+const LIVE_URL = "/api/bots/live?minutes=60";
+const LIVE_STREAM_URL = "/api/bots/live/stream?minutes=60";
 const LIVE_POLL_MS = 2000;
 const STALE_AFTER_S = 20;
 let liveTimer = null;
+let liveStream = null;
+let streamFailures = 0;
+
+function liveUpdated(runs, how) {
+  renderLive(runs);
+  $("live-updated").textContent = `Updated ${new Date().toLocaleTimeString()} (${how})`;
+}
+
+function startLive() {
+  stopLive();
+  if (document.hidden) return;
+  if (!("EventSource" in window) || streamFailures >= 3) { pollLive(); return; }
+  liveStream = new EventSource(LIVE_STREAM_URL);
+  liveStream.onmessage = (e) => {
+    streamFailures = 0;
+    liveUpdated(JSON.parse(e.data), "live");
+  };
+  liveStream.onerror = () => {
+    // The browser reconnects by itself; after repeated failures, fall back to polling.
+    if (++streamFailures >= 3) {
+      $("live-updated").textContent = "The live stream isn't reachable; checking every 2 seconds instead.";
+      stopLive();
+      pollLive();
+    }
+  };
+}
+
+function stopLive() {
+  clearTimeout(liveTimer);
+  if (liveStream) { liveStream.close(); liveStream = null; }
+}
 
 const int = (n) => (n == null ? "–" : Math.round(n).toLocaleString());
 const resultLabel = (r) => (r ?? "").replace(/^(Lose|Win)/, "").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
@@ -217,17 +251,20 @@ function elapsed(fromIso) {
 async function pollLive() {
   clearTimeout(liveTimer);
   try {
-    const res = await fetch("/api/bots/live?minutes=60", { cache: "no-store" });
+    const res = await fetch(LIVE_URL, { cache: "no-store" });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    renderLive(await res.json());
-    $("live-updated").textContent = `Updated ${new Date().toLocaleTimeString()}`;
+    liveUpdated(await res.json(), "checked");
   } catch (err) {
     $("live-updated").textContent = `Couldn't reach the live feed (${err.message}); retrying.`;
   }
   if (!document.hidden) liveTimer = setTimeout(pollLive, LIVE_POLL_MS);
 }
 
-document.addEventListener("visibilitychange", () => { if (!document.hidden) pollLive(); });
+// Nothing runs in a hidden tab; coming back reconnects (and retries the stream).
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) stopLive();
+  else { streamFailures = 0; startLive(); }
+});
 
 function workerStatus(w) {
   if (w.status === "running" && w.secondsSinceUpdate > STALE_AFTER_S) return "stale";
@@ -369,4 +406,4 @@ function strip(recent) {
 }
 
 load();
-pollLive();
+startLive();

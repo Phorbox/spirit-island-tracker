@@ -7,6 +7,14 @@ public static class Topics
 {
     /// <summary>All game lifecycle events, keyed by game id so a game's events stay in order.</summary>
     public const string GameEvents = "games.events";
+
+    /// <summary>Bot games (one event per game), keyed by run. Kept forever: the Bot lab's tables
+    /// can be rebuilt from it. Never read by the stats service, so bots can't mix into player stats.</summary>
+    public const string BotEvents = "bots.events";
+
+    /// <summary>Latest progress report of each bot run in progress, keyed by run. Compacted, and
+    /// reports older than a day are deleted.</summary>
+    public const string BotLive = "bots.live";
 }
 
 public static class GameEventTypes

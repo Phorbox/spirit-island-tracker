@@ -1,59 +1,71 @@
-using System.Text;
 using System.Text.Json;
 using Dapper;
 using SpiritTracker.Api.Data;
+using SpiritTracker.Api.Events;
+using SpiritTracker.Contracts;
 
 namespace SpiritTracker.Api.Bots;
 
-/// <summary>Stores bot runs and answers the /bots page's questions straight from SQL.</summary>
+/// <summary>Accepts bot runs (as events), applies the events to the Bot lab's tables, and answers the /bots page's questions from them.</summary>
 public sealed class BotRepository(DbConnectionFactory db)
 {
-    private const int InsertChunk = 200;
-
-    public async Task<int> CreateRunAsync(BotRunUpload r, CancellationToken ct)
+    /// <summary>
+    /// Accepts an upload: one BotGameRecorded event per game goes to the outbox, in one
+    /// transaction. The Bot lab's tables are filled from the topic by <see cref="BotEventConsumer"/>,
+    /// so the run shows up a moment later. Returns the run's key.
+    /// </summary>
+    public async Task<string> EnqueueRunAsync(BotRunUpload r, DateTimeOffset at, CancellationToken ct)
     {
+        var runKey = $"run-{Guid.NewGuid():N}";
+        var events = BotGameRecorded.ForUpload(r, runKey, at);
         await using var conn = await db.OpenAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
+        await Outbox.EnqueueManyAsync(conn, tx,
+            events.Select(e => new Outbox.Entry(e.EventId, Topics.BotEvents, runKey, e.Type, e.ToJson())), ct);
+        await tx.CommitAsync(ct);
+        return runKey;
+    }
 
-        var runId = await conn.ExecuteScalarAsync<int>(new CommandDefinition("""
-            INSERT INTO bot_runs (bot, bot_version, spirits, aspect, boards, adversary, adversary_level, incomplete_games)
-            VALUES (@Bot, @BotVersion, @Spirits, @Aspect, @Boards, @Adversary, @AdversaryLevel, @IncompleteGames);
-            SELECT LAST_INSERT_ID();
+    /// <summary>
+    /// Applies one game event. Idempotent, so redelivered events are harmless: the run is
+    /// upserted by its key, the game is inserted once per (run, index).
+    /// </summary>
+    public async Task ApplyAsync(BotGameRecorded e, CancellationToken ct)
+    {
+        var g = e.Game;
+        var r = e.Run;
+        await using var conn = await db.OpenAsync(ct);
+        await conn.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO bot_runs (run_key, bot, bot_version, spirits, aspect, boards, adversary, adversary_level,
+                                  incomplete_games, created_at)
+            VALUES (@RunKey, @Bot, @BotVersion, @Spirits, @Aspect, @Boards, @Adversary, @AdversaryLevel,
+                    @IncompleteGames, @CreatedAt)
+            ON DUPLICATE KEY UPDATE run_key = run_key;
+            INSERT IGNORE INTO bot_games (run_id, game_index, seed, result, win, turns, decisions, duration_ms,
+                fear_generated, fear_cards_earned, terror_level, invader_stage, blight_on_island, blight_card_flipped,
+                explorers, towns, cities, dahan, timeline)
+            SELECT id, @GameIndex, @Seed, @Result, @Win, @Turns, @Decisions, @DurationMs, @FearGenerated,
+                   @FearCardsEarned, @TerrorLevel, @InvaderStage, @BlightOnIsland, @BlightCardFlipped,
+                   @Explorers, @Towns, @Cities, @Dahan, @Timeline
+              FROM bot_runs WHERE run_key = @RunKey;
             """,
             new
             {
-                r.Bot, r.BotVersion,
-                Spirits = string.Join(",", r.Spirits!), Boards = string.Join(",", r.Boards!),
-                r.Aspect, r.Adversary, r.AdversaryLevel, r.IncompleteGames,
-            }, tx, cancellationToken: ct));
+                r.RunKey, r.Bot, r.BotVersion, Spirits = string.Join(",", r.Spirits), r.Aspect,
+                Boards = string.Join(",", r.Boards), r.Adversary, r.AdversaryLevel, r.IncompleteGames,
+                CreatedAt = r.RecordedAt.UtcDateTime,
+                e.GameIndex, g.Seed, g.Result, Win = BotRunValidator.IsWin(g.Result!), g.Turns, g.Decisions, g.DurationMs,
+                g.FearGenerated, g.FearCardsEarned, g.TerrorLevel, g.InvaderStage, g.BlightOnIsland, g.BlightCardFlipped,
+                g.Explorers, g.Towns, g.Cities, g.Dahan, Timeline = g.Timeline?.GetRawText(),
+            }, cancellationToken: ct));
+    }
 
-        // Multi-row INSERTs in chunks: one round trip per 200 games instead of one per game.
-        foreach (var chunk in r.Games!.Chunk(InsertChunk))
-        {
-            var sql = new StringBuilder("""
-                INSERT INTO bot_games (run_id, seed, result, win, turns, decisions, duration_ms, fear_generated,
-                  fear_cards_earned, terror_level, invader_stage, blight_on_island, blight_card_flipped,
-                  explorers, towns, cities, dahan, timeline) VALUES
-                """);
-            var p = new DynamicParameters();
-            p.Add("run", runId);
-            for (var i = 0; i < chunk.Length; i++)
-            {
-                var g = chunk[i];
-                if (i > 0) sql.Append(',');
-                sql.Append($"(@run,@s{i},@r{i},@w{i},@t{i},@d{i},@ms{i},@f{i},@fc{i},@tl{i},@is{i},@b{i},@bf{i},@e{i},@to{i},@c{i},@dh{i},@tj{i})");
-                p.Add($"s{i}", g.Seed); p.Add($"r{i}", g.Result); p.Add($"w{i}", BotRunValidator.IsWin(g.Result!));
-                p.Add($"t{i}", g.Turns); p.Add($"d{i}", g.Decisions); p.Add($"ms{i}", g.DurationMs);
-                p.Add($"f{i}", g.FearGenerated); p.Add($"fc{i}", g.FearCardsEarned); p.Add($"tl{i}", g.TerrorLevel);
-                p.Add($"is{i}", g.InvaderStage); p.Add($"b{i}", g.BlightOnIsland); p.Add($"bf{i}", g.BlightCardFlipped);
-                p.Add($"e{i}", g.Explorers); p.Add($"to{i}", g.Towns); p.Add($"c{i}", g.Cities); p.Add($"dh{i}", g.Dahan);
-                p.Add($"tj{i}", g.Timeline?.GetRawText());
-            }
-            await conn.ExecuteAsync(new CommandDefinition(sql.ToString(), p, tx, cancellationToken: ct));
-        }
-
-        await tx.CommitAsync(ct);
-        return runId;
+    /// <summary>The run's id once its first game has been applied; null before.</summary>
+    public async Task<int?> FindRunIdAsync(string runKey, CancellationToken ct)
+    {
+        await using var conn = await db.OpenAsync(ct);
+        return await conn.ExecuteScalarAsync<int?>(new CommandDefinition(
+            "SELECT id FROM bot_runs WHERE run_key = @runKey", new { runKey }, cancellationToken: ct));
     }
 
     public async Task<BotSummary> GetSummaryAsync(int runLimit, CancellationToken ct)
