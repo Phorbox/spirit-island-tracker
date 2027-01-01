@@ -11,12 +11,17 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<DbConnectionFactory>();
 builder.Services.AddScoped<GameRepository>();
 builder.Services.AddScoped<BotRepository>();
-builder.Services.AddScoped<BotLiveRepository>();
 builder.Services.AddProblemDetails();
 
 // Events: written to the outbox with each change, relayed to Kafka in the background.
 builder.Services.Configure<KafkaOptions>(builder.Configuration.GetSection(KafkaOptions.Section));
 builder.Services.AddHostedService<OutboxRelay>();
+
+// Bot lab: runs arrive on bots.events; progress reports on bots.live, kept in memory per replica.
+builder.Services.AddHostedService<BotEventConsumer>();
+builder.Services.AddSingleton<BotLiveStore>();
+builder.Services.AddSingleton<BotLivePublisher>();
+builder.Services.AddHostedService<BotLiveFeed>();
 
 // Stats come from the stats service.
 var statsUrl = builder.Configuration["StatsService:BaseUrl"] ?? "http://localhost:8081/";
