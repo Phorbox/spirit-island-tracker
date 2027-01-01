@@ -6,7 +6,7 @@
   <title>Live scaling demo · Spirit Island Tracker</title>
   <meta name="description" content="Start a load test against this site's Kubernetes cluster and watch the autoscaler add and remove replicas live. Plus how the project is built: .NET, Kafka, MySQL, Kubernetes, Argo CD, Terraform, Playwright.">
   <link rel="stylesheet" href="styles.css?v=2">
-  <link rel="stylesheet" href="demo.css?v=2">
+  <link rel="stylesheet" href="demo.css?v=3">
   <script src="demo.js?v=2" defer></script>
 </head>
 <body>
@@ -91,13 +91,14 @@
       <h2 id="built-heading">How it's built</h2>
       <p>
         Spirit Island Tracker logs plays of the board game and shows win rates. The app is
-        deliberately small; the point is how it's built, tested, deployed and run.
+        deliberately small; the point is how it's built, tested, deployed and run. Its
+        <a href="/bots">Bot lab</a> shows bots playing the game's rules engine, live.
         Source: <a href="https://github.com/Phorbox/spirit-island-tracker">github.com/Phorbox/spirit-island-tracker</a>.
       </p>
 
       <div class="diagram-wrap">
         <svg class="diagram" viewBox="0 0 920 320" role="img" aria-labelledby="diagram-title">
-          <title id="diagram-title">Architecture: browser to Cloudflare Tunnel to the API; the API writes to MySQL and relays events through Kafka to the stats service; the load generator calls the API's internal port and reads the Kubernetes API.</title>
+          <title id="diagram-title">Architecture: browser to Cloudflare Tunnel to the API; the API writes to MySQL and relays events through Kafka to the stats service, and reads the bot topics back for the Bot lab; the load generator calls the API's internal port and reads the Kubernetes API.</title>
           <defs>
             <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
               <path d="M0,0 L10,5 L0,10 z" class="arrowhead"/>
@@ -107,7 +108,7 @@
           <g class="box"><rect x="195" y="120" width="150" height="56" rx="8"/><text x="270" y="143">Cloudflare Tunnel</text><text class="sub" x="270" y="161">HTTPS, no open ports</text></g>
           <g class="box main"><rect x="380" y="106" width="150" height="84" rx="8"/><text x="455" y="133">API · .NET 10</text><text class="sub" x="455" y="152">1–6 replicas (HPA)</text><text class="sub" x="455" y="169">serves the site</text></g>
           <g class="box"><rect x="600" y="22" width="140" height="56" rx="8"/><text x="670" y="45">MySQL</text><text class="sub" x="670" y="63">games + outbox</text></g>
-          <g class="box"><rect x="600" y="120" width="140" height="56" rx="8"/><text x="670" y="143">Kafka</text><text class="sub" x="670" y="161">games.events</text></g>
+          <g class="box"><rect x="600" y="110" width="140" height="76" rx="8"/><text x="670" y="133">Kafka</text><text class="sub" x="670" y="151">games.events</text><text class="sub" x="670" y="168">bots.events, bots.live</text></g>
           <g class="box"><rect x="770" y="120" width="140" height="56" rx="8"/><text x="840" y="143">Stats service</text><text class="sub" x="840" y="161">Kafka consumer</text></g>
           <g class="box"><rect x="770" y="22" width="140" height="56" rx="8"/><text x="840" y="45">MySQL</text><text class="sub" x="840" y="63">spirit_stats</text></g>
           <g class="box demo"><rect x="380" y="256" width="150" height="56" rx="8"/><text x="455" y="279">Load generator</text><text class="sub" x="455" y="297">this demo</text></g>
@@ -117,7 +118,8 @@
             <line x1="160" y1="148" x2="193" y2="148"/>
             <line x1="345" y1="148" x2="378" y2="148"/>
             <line x1="530" y1="124" x2="598" y2="62"/>
-            <line x1="530" y1="152" x2="598" y2="152"/>
+            <line x1="530" y1="140" x2="598" y2="140"/>
+            <line x1="598" y1="176" x2="532" y2="176"/>
             <line x1="740" y1="148" x2="768" y2="148"/>
             <line x1="840" y1="120" x2="840" y2="80"/>
             <path d="M505,190 V222 H840 V178"/>
@@ -125,7 +127,8 @@
             <line x1="530" y1="284" x2="598" y2="284"/>
           </g>
           <text class="label" x="548" y="86">writes</text>
-          <text class="label" x="565" y="144">outbox relay</text>
+          <text class="label" x="565" y="132">outbox relay</text>
+          <text class="label" x="565" y="198">Bot lab, live feed</text>
           <text class="label" x="680" y="216">GET /stats</text>
           <text class="label" x="462" y="242" text-anchor="start">:8090, internal only</text>
           <text class="label" x="564" y="276">reads</text>
@@ -149,6 +152,7 @@
         <article>
           <h4>Kafka with a transactional outbox</h4>
           <p>A game and its event are saved in one MySQL transaction. A relay publishes the event to Kafka, claiming rows with <code>FOR UPDATE SKIP LOCKED</code>, which is why the API can safely run six replicas. The stats service builds its own read model and handles duplicates.</p>
+          <p>The <a href="/bots">Bot lab</a> uses two more topics. Bot runs go through the same outbox as one event per game on <code>bots.events</code>, and a consumer in the API builds the Bot lab's tables from them; replaying the topic rebuilds them with no duplicates. Progress reports go to <code>bots.live</code>, a compacted topic that keeps each run's latest report: every API replica reads it into memory and pushes changes to the page as server-sent events.</p>
         </article>
         <article>
           <h4>Kubernetes</h4>
@@ -173,6 +177,8 @@
         <a href="https://github.com/Phorbox/spirit-island-tracker/blob/main/deploy/base/api-autoscaler.yaml">the autoscaler</a>,
         <a href="https://github.com/Phorbox/spirit-island-tracker/tree/main/src/SpiritTracker.LoadGen">the load generator</a>,
         <a href="https://github.com/Phorbox/spirit-island-tracker/blob/main/src/SpiritTracker.Api/Events/OutboxRelay.cs">the outbox relay</a>,
+        <a href="https://github.com/Phorbox/spirit-island-tracker/blob/main/src/SpiritTracker.Api/Bots/BotEventConsumer.cs">the Bot lab's consumer</a>,
+        <a href="https://github.com/Phorbox/spirit-island-tracker/blob/main/src/SpiritTracker.Api/Bots/BotLiveFeed.cs">the live feed</a>,
         <a href="https://github.com/Phorbox/spirit-island-tracker/tree/main/infra">the Terraform</a> and
         <a href="https://github.com/Phorbox/spirit-island-tracker/tree/main/.github/workflows">the CI/CD workflows</a>.
       </p>
